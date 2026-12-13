@@ -691,29 +691,30 @@ class CorporateApprove(Resource):
             return {"error": "Missing txn_id"}, 400
 
         # 1. Siamese Network Biometric Verification (RBI Dual Control Mandate)
+        # No verdict means no approval.
+        unavailable = {
+            "status": "blocked",
+            "error": "Maker-Checker verification unavailable",
+        }, 503
+        if not maker_features or not checker_features:
+            return {"error": "Missing maker or checker behavioral features"}, 400
         try:
             from app.behavioral_feature_engine import BehavioralFeatureEngine
             from app.models.siamese_network import SiameseNetwork
 
-            # Load Siamese model from models directory
             siamese = SiameseNetwork(input_dim=BehavioralFeatureEngine.FEATURE_COUNT)
-            # In a real system, we'd load the specific corporate model. We use user_id 'saved' or global
-            loaded = siamese.load(
-                "models/saved_siamese.pt"
-            )  # Assuming a global siamese is saved, else we just use fallback
-            if loaded:
-                auth_result = siamese.verify_maker_checker(
-                    maker_features, checker_features
-                )
-                if auth_result["compliance_violation"]:
-                    return {
-                        "status": "blocked",
-                        "error": "Maker-Checker Compliance Violation",
-                        "message": "Siamese Network detected the Maker and Checker have identical behavioral typing profiles. Account sharing detected.",
-                    }, 403
+            if not siamese.load("models/saved_siamese.pt"):
+                return unavailable
+            auth_result = siamese.verify_maker_checker(maker_features, checker_features)
         except Exception as e:
-            logger.warning(f"Siamese verification failed or bypassed: {e}")
-            pass  # Failsafe open for demo if model not fully loaded
+            logger.error("Siamese verification failed: %s", e)
+            return unavailable
+        if auth_result["compliance_violation"]:
+            return {
+                "status": "blocked",
+                "error": "Maker-Checker Compliance Violation",
+                "message": "Siamese Network detected the Maker and Checker have identical behavioral typing profiles. Account sharing detected.",
+            }, 403
 
         # 2. Process Approval in CBS
         result = MockCBSService.approve_transfer(checker_id=int(uid), txn_id=txn_id)

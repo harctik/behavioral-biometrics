@@ -46,7 +46,7 @@ class TransactionService:
                 )
         except Exception as e:
             logger.error("Velocity check failed: %s", e)
-            return True, ""
+            return False, "Velocity limit could not be checked. Try again shortly."
         return True, ""
 
     @staticmethod
@@ -104,7 +104,7 @@ class TransactionService:
                 )
         except Exception as e:
             logger.error("Daily limit check failed: %s", e)
-            return True, ""
+            return False, "Daily limit could not be checked. Try again shortly."
         return True, ""
 
     @staticmethod
@@ -253,6 +253,9 @@ class TransactionService:
                 )
         except Exception as exc:
             logger.warning("TransactionHistoryBaseline scoring failed: %s", exc)
+            if decision == "allow":
+                decision = "step_up_required"
+                reasons.append("Transaction history could not be checked")
 
         # ── Personalised threshold ──────────────────────────────────────────
         personalised_threshold = cls._get_personalised_threshold(db, int(user_id))
