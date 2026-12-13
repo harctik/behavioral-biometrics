@@ -21,7 +21,7 @@ from flask_jwt_extended import (
 from flask_restx import Namespace, Resource, fields
 from pydantic import ValidationError
 
-from app.api.helpers import resolve_query
+from app.api.helpers import deny_foreign_session, resolve_query
 from app.demo_login import demo_user
 from app.error_handling import make_error_response
 from app.extensions import get_db, get_redis, limiter
@@ -1153,6 +1153,26 @@ class MFAVerify(Resource):
         db = get_db()
         user_id = int(get_jwt_identity())
 
+        # Only the caller's own live session can be raised to MFA. Checked
+        # before the code is looked at, so a refused request does not use it up.
+        session = db.get_session(data.session_id)
+        if not session:
+            return make_error_response(
+                "SESSION_NOT_FOUND", "No such active session", status=404
+            )
+        if int(session["user_id"]) != user_id:
+            db.log_audit_evidence(
+                action="mfa_failed",
+                status="blocked",
+                user_id=user_id,
+                resource="/api/v1/auth/mfa/verify",
+                rationale="Session does not belong to the signed-in user",
+                retention_tag="security",
+            )
+            return make_error_response(
+                "SESSION_MISMATCH", "This session cannot be verified", status=403
+            )
+
         # Verify OTP against database (real-time, not TOTP)
         otp_valid = db.verify_otp(user_id, data.otp)
         if not otp_valid:
@@ -1231,6 +1251,10 @@ class Logout(Resource):
         data = request.get_json(silent=True) or {}
         session_id = data.get("session_id") or request.cookies.get("session_id")
         user_id = int(get_jwt_identity())
+        if session_id and deny_foreign_session(session_id):
+            # Still revoke this token below, but leave the other session alone.
+            logger.warning("User %d tried to end another user's session", user_id)
+            session_id = None
         if session_id:
             get_db().end_session(session_id)
             redis_client = get_redis()
@@ -1349,6 +1373,9 @@ class PasswordVerify(Resource):
         session_id = request.cookies.get("session_id") or get_jwt().get(
             "session_id", ""
         )
+        denied = deny_foreign_session(session_id)
+        if denied:
+            return denied
 
         behavioral_data = data.get("behavioral_data") or data.get("keystroke_data")
         if behavioral_data:

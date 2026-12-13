@@ -11,6 +11,7 @@ from flask_jwt_extended import jwt_required
 from flask_restx import Namespace, Resource, fields
 
 from app.api.helpers import (
+    deny_foreign_session,
     get_current_user_id,
     get_session_cached,
     resolve_query,
@@ -1225,6 +1226,9 @@ class SessionStatus(Resource):
         sid = request.args.get("session_id") or request.cookies.get("session_id")
         if not sid:
             return {"error": "Missing session_id"}, 400
+        denied = deny_foreign_session(sid)
+        if denied:
+            return denied
         s = get_session_cached(sid)
         if s and not validate_session_context(s):
             return {"session_active": False, "reason": "session_context_mismatch"}, 200
@@ -1239,6 +1243,9 @@ class SessionMetrics(Resource):
     def get(self):
         """Get real-time behavioral metrics for a session."""
         sid = request.args.get("session_id") or request.cookies.get("session_id") or ""
+        denied = deny_foreign_session(sid)
+        if denied:
+            return denied
         m, e = _build_session_metrics(sid)
         return ({"error": e[0]}, e[1]) if e else (m, 200)
 
@@ -1251,6 +1258,9 @@ class SessionMetricsStream(Resource):
         sid = request.args.get("session_id") or request.cookies.get("session_id")
         if not sid:
             return {"error": "Missing session_id"}, 400
+        denied = deny_foreign_session(sid)
+        if denied:
+            return denied
         _, e = _build_session_metrics(sid)
         if e:
             return {"error": e[0]}, e[1]
@@ -1300,6 +1310,9 @@ class TrustTimeline(Resource):
         s = get_session_cached(sid)
         if not s:
             return {"error": "Invalid session"}, 404
+        denied = validate_session_ownership(s)
+        if denied:
+            return denied
         pts, e = _build_trust_timeline(sid, pw, severity)
         if e:
             return {"error": e[0]}, e[1]
@@ -1324,6 +1337,9 @@ class TrustTimelineCsv(Resource):
         s = get_session_cached(sid) if sid else None
         if not s:
             return {"error": "Invalid session"}, 404
+        denied = validate_session_ownership(s)
+        if denied:
+            return denied
         wm = request.args.get(
             "window_minutes",
             current_app.config.get("TRUST_TIMELINE_DEFAULT_WINDOW_MINUTES", 30),
