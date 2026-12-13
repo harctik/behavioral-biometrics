@@ -129,8 +129,12 @@ jobs:
           bandit -r app -ll -f txt --exclude ./venv,./.venv,./build,./dist
 
       - name: Run Safety dependency check
+        # Checks what the app installs. The scanners' own packages never ship.
         run: |
-          safety check --full-report
+          python -m venv /tmp/app-env
+          /tmp/app-env/bin/pip install --quiet -r requirements.txt
+          /tmp/app-env/bin/pip freeze > /tmp/app-installed.txt
+          safety check --full-report -r /tmp/app-installed.txt
 
       - name: Run pip-audit (fail on vulnerabilities)
         run: |
