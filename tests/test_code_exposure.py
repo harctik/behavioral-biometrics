@@ -40,7 +40,9 @@ def test_local_developer_sees_the_code(client):
 
 def test_remote_caller_gets_no_code(client):
     body = _resend(
-        client, _register_unverified(client), environ_overrides={"REMOTE_ADDR": "203.0.113.9"}
+        client,
+        _register_unverified(client),
+        environ_overrides={"REMOTE_ADDR": "203.0.113.9"},
     )
     assert "verification_code" not in body
 

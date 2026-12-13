@@ -18,6 +18,7 @@ from app.api.helpers import (
     validate_session_context,
     validate_session_ownership,
 )
+from app.database import decode_features
 from app.extended_risk_scorer import score_extended_features
 from app.extensions import get_db, get_redis, limiter
 from app.ml_ensemble import score_with_ensemble
@@ -1417,13 +1418,9 @@ class CognitiveProfile(Resource):
                     (sid,),
                 ).fetchall():
                     try:
-                        records.append(
-                            json.loads(row[0])
-                            if isinstance(row[0], str)
-                            else (row[0] or {})
-                        )
-                    except Exception:
-                        pass
+                        records.append(decode_features(row[0]))
+                    except Exception as exc:
+                        logger.warning("Unreadable feature row: %s", exc)
         except Exception as exc:
             logger.error("Failed to fetch extended features: %s", exc)
         if not records:

@@ -19,6 +19,36 @@ _DUMMY_HASH = bcrypt.hashpw(b"dummy-constant-time-padding", bcrypt.gensalt())
 logger = logging.getLogger(__name__)
 
 
+def decode_features(raw: Any) -> Dict:
+    """Read a stored ``behavioral_data.features`` value, encrypted or not.
+
+    Raises if the value cannot be read, so callers never mistake an unreadable
+    row for a session with nothing suspicious in it.
+    """
+    if not isinstance(raw, str):
+        return raw or {}
+    if raw.startswith("gAAAAA"):  # Fernet token
+        from cryptography.fernet import Fernet
+        from flask import current_app
+
+        key = current_app.config["BACKUP_FERNET"]
+        raw = Fernet(key.encode("utf-8")).decrypt(raw.encode("utf-8")).decode("utf-8")
+    return json.loads(raw)
+
+
+def key_category(key: Any) -> str:
+    """Reduce a pressed key to its kind, so typed text is never written to disk."""
+    key = str(key or "")
+    if len(key) != 1:
+        # Named keys ("Backspace", "Shift", "MASKED") reveal no typed text.
+        return key if key.isalpha() else "other"
+    if key.isalpha():
+        return "letter"
+    if key.isdigit():
+        return "digit"
+    return "space" if key == " " else "symbol"
+
+
 class QueryAdapter:
     """Wraps SQLAlchemy Connection to behave like DBAPI cursor and auto-translate parameters."""
 
@@ -1856,7 +1886,7 @@ class DatabaseManager:
                     (
                         session_id,
                         user_id,
-                        evt.get("key") or evt.get("key_code", ""),
+                        key_category(evt.get("key") or evt.get("key_code", "")),
                         evt.get("hold_time") or evt.get("holdTime"),
                         evt.get("flight_time") or evt.get("flightTime"),
                         evt.get("is_backspace", False),

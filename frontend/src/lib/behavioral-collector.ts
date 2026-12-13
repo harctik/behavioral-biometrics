@@ -288,6 +288,17 @@ export interface KeystrokeProfile {
  * Map a raw key identifier to a privacy-safe category.
  * Matches the backend DigraphProfileExtractor._categorize_key().
  */
+/**
+ * Fields whose typed characters must never be recorded. The type attribute alone
+ * is not enough: "Show password" turns a password input into a text input.
+ */
+function isSecretField(el: HTMLInputElement | null): boolean {
+  if (!el?.getAttribute) return false;
+  if (el.type === "password") return true;
+  const hint = `${el.getAttribute("autocomplete") ?? ""} ${el.getAttribute("name") ?? ""} ${el.id ?? ""}`;
+  return /password|passcode|one-time-code|otp|(^|[\s_-])(pin|cvv|cvc)([\s_-]|$)|cc-|card-?number|account-?number/i.test(hint);
+}
+
 function categorizeKey(key: string): string | null {
   if (!key || key.length === 0) return null;
   const k = key.toLowerCase();
@@ -639,10 +650,10 @@ export class BehavioralCollector {
       const hold = now - downTime;
       const flight = this.lastKeyUpTime !== null ? now - this.lastKeyUpTime : 0;
       const target = e.target as HTMLInputElement;
-      const isPassword = target?.type === "password";
+      const isSecret = isSecretField(target);
 
       this.keystrokeEvents.push({
-        key: isPassword ? "MASKED" : (e.key || "Unknown"),
+        key: isSecret ? "MASKED" : (e.key || "Unknown"),
         timestamp: now,
         hold_time: Math.max(0, hold),
         flight_time: Math.max(0, flight),
@@ -932,7 +943,7 @@ export class BehavioralCollector {
     // Copy-paste/cut detection
     const onPasteCut = (e: ClipboardEvent) => {
       const target = e.target as HTMLInputElement;
-      if (e.type === "cut" && target?.type === "password") return; // exclude cut from password
+      if (e.type === "cut" && isSecretField(target)) return; // exclude cut from password
       
       lastPasteTime = Date.now();
       const text = e.clipboardData?.getData("text") || "";

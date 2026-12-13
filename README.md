@@ -48,7 +48,7 @@ Captured from a local run with a throwaway database. The test account's name was
 | Consent records | The consent check is not applied by the application's data collection. |
 | Data erasure | Partial. Anonymising a user renames and deactivates the account and clears raw behavioural payloads. It keeps derived features and does not touch the keystroke event table. |
 | Audit table | Each record is chained to the previous one with SHA-256. This can reveal some edits, but the table is not immutable or tamper-proof. |
-| Encryption at rest | Behavioural features are Fernet-encrypted only when `BACKUP_FERNET` is set in the environment. Keystroke and pointer event tables are not encrypted. Key rotation is a manual script that re-encrypts backup codes only. |
+| Encryption at rest | Behavioural features are Fernet-encrypted only when `BACKUP_FERNET` is set in the environment. Keystroke and pointer event tables are not encrypted; the keystroke table records the kind of key pressed (letter, digit and so on), not the character. Production refuses to start without `BACKUP_FERNET`. Key rotation is a manual script that re-encrypts backup codes only. |
 | Transport security | The application does not terminate TLS. That is left to whatever hosts it. |
 
 ## Architecture and layout
@@ -126,7 +126,7 @@ Use this command rather than `python run.py`, which is not limited to your own c
 
 The default database is `database/auth_system.db`. Set `SQLALCHEMY_DATABASE_URI` to use another one.
 
-`BACKUP_FERNET` is optional for local use. Without it, the application makes a temporary key at each start, so anything encrypted with that key cannot be read after a restart, and behavioural features are stored unencrypted. To keep a key, generate one and store it somewhere private:
+`BACKUP_FERNET` is optional for local use and required in production, as are real values for `SECRET_KEY`, `JWT_SECRET_KEY` and `TXN_SIGNING_KEY`. Without it, the application makes a temporary key at each start, so anything encrypted with that key cannot be read after a restart, and behavioural features are stored unencrypted. To keep a key, generate one and store it somewhere private:
 
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -212,7 +212,7 @@ The application's own accuracy and latency have not been measured here. Some opt
 Do not deploy this with real users or real data. This is a demonstration, and reading the code showed gaps that make it unsafe for that. This is not a complete security review.
 
 - **Security:** authentication, session access control, account recovery, production configuration and transfer checks all need review and hardening.
-- **Privacy:** the application collects typing and pointer activity. Some of it is stored unencrypted and can include typed text. Consent is not enforced and erasure is partial. Enter test data only.
+- **Privacy:** the application collects typing and pointer activity. Some of it is stored unencrypted, and databases written by earlier versions can contain typed characters. Consent is not enforced and erasure is partial. Enter test data only.
 - **Redis:** several protections depend on it and are not enforced without it.
 - **Scoring:** behaviour never blocks sign-in, and the risk score and its thresholds have not been validated.
 - **Explanations:** the explainability page shows fixed text that does not reflect how the server computes the score.
