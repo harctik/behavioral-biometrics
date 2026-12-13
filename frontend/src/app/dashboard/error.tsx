@@ -12,7 +12,7 @@ export default function DashboardError({
 }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-      <div className="max-w-md space-y-6">
+      <div className="keyed max-w-md space-y-6">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
           <ShieldAlert className="w-8 h-8 text-red-400" />
         </div>

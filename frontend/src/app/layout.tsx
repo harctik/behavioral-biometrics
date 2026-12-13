@@ -11,6 +11,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import { Footer } from "@/components/Footer";
 import { Toaster } from "sonner";
+import { MotionPreferences } from "@/components/motion/MotionPreferences";
 
 const schibsted = Schibsted_Grotesk({
   variable: "--font-schibsted",
@@ -47,7 +48,7 @@ export default function RootLayout({
         <BehavioralProvider />
         <SessionTimeoutWarning />
         <main id="main-content" className="flex-1 relative z-10" role="main">
-          {children}
+          <MotionPreferences>{children}</MotionPreferences>
         </main>
         <BehavioralIntelligenceOverlay />
         <GlobalPasteWarning />

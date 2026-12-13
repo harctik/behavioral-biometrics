@@ -7,9 +7,10 @@ import { apiClient } from "@/lib/api-client";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthButton } from "@/components/auth/AuthPrimitives";
 import Link from "next/link";
-import { CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, ShieldAlert } from "lucide-react";
 
 import { Suspense } from "react";
+import { Cadence } from "@/components/motion/Cadence";
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -69,7 +70,7 @@ function VerifyEmailContent() {
     return (
       <AuthShell title="Verifying Email..." subtitle="Please wait while we verify your email address.">
         <div className="flex flex-col items-center justify-center p-8 space-y-4 text-muted">
-          <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
+          <Cadence loop className="h-8" />
           <p>Verifying your email...</p>
         </div>
       </AuthShell>

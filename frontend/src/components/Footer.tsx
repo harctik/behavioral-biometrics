@@ -8,10 +8,10 @@ export function Footer() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <Wordmark />
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-            <Link href="/privacy" className="hover:text-fg transition-colors">Privacy</Link>
-            <Link href="/compliance" className="hover:text-fg transition-colors">Compliance</Link>
-            <Link href="/architecture" className="hover:text-fg transition-colors">Architecture</Link>
-            <Link href="/explainability" className="hover:text-fg transition-colors">Explainability</Link>
+            <Link href="/privacy" className="type-link hover:text-fg">Privacy</Link>
+            <Link href="/compliance" className="type-link hover:text-fg">Compliance</Link>
+            <Link href="/architecture" className="type-link hover:text-fg">Architecture</Link>
+            <Link href="/explainability" className="type-link hover:text-fg">Explainability</Link>
           </nav>
         </div>
         <p className="mt-8 text-xs text-slate-500">

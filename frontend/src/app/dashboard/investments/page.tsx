@@ -9,6 +9,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
 import { NotificationBell } from "@/components/NotificationBell";
 import { getCollector } from "@/lib/behavioral-collector";
+import { Cadence } from "@/components/motion/Cadence";
 
 interface Holding {
   id: string;
@@ -117,7 +118,7 @@ export default function InvestmentsPage() {
     <>
       <header className="h-16 px-6 lg:px-8 flex items-center justify-between shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-medium text-fg">Investments</h1>
+          <h1 className="page-title text-xl font-medium text-fg">Investments</h1>
           <span className="px-2.5 py-1 rounded-md bg-accent-primary/10 border border-accent-primary/20 text-[10px] font-mono font-bold text-accent-primary tracking-wider">
             {holdings.length} HOLDINGS
           </span>
@@ -128,11 +129,11 @@ export default function InvestmentsPage() {
       <div className="flex-1 overflow-auto p-6 lg:p-8">
         {loading ? (
           <div className="flex flex-col items-center justify-center h-64 text-muted">
-            <div className="w-8 h-8 rounded-full border-2 border-accent-primary border-t-transparent animate-spin mb-4"></div>
+            <Cadence loop className="h-8 mb-4" />
             Loading portfolio...
           </div>
         ) : (
-        <div className="max-w-5xl mx-auto space-y-8">
+        <div className="keyed max-w-5xl mx-auto space-y-8">
 
           {/* Portfolio summary cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -11,6 +11,7 @@ import {
   Settings, LogOut, Menu, X, Activity, Fingerprint, Brain
 } from "lucide-react";
 import { TelemetryProvider, useTelemetry } from "@/components/TelemetryProvider";
+import { Cadence } from "@/components/motion/Cadence";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid },
@@ -22,8 +23,8 @@ const navItems = [
 ];
 
 const SidebarItem = ({ icon: Icon, label, active, href }: { icon: LucideIcon; label: string; active?: boolean; href: string }) => (
-  <Link href={href} className="no-underline">
-    <div className={`flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor-pointer transition-colors ${active ? 'bg-surface-2 text-fg font-medium' : 'text-muted hover:text-fg hover:bg-surface-2'}`}>
+  <Link href={href} aria-current={active ? "page" : undefined} className="no-underline">
+    <div className={`side-key flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor-pointer ${active ? 'bg-surface-2 text-fg font-medium' : 'text-muted hover:text-fg hover:bg-surface-2'}`}>
       <Icon className="w-4 h-4" />
       {label}
     </div>
@@ -192,7 +193,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <ErrorBoundary fallbackTitle="Page failed to load">
             <Suspense fallback={
               <div className="flex flex-col items-center justify-center h-64 text-muted">
-                <div className="w-8 h-8 rounded-full border-2 border-accent-primary border-t-transparent animate-spin mb-4"></div>
+                <Cadence loop className="h-8 mb-4" />
                 Loading...
               </div>
             }>

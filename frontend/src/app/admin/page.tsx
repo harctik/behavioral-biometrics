@@ -383,7 +383,7 @@ export default function AdminPage() {
           {/* Header Title */}
           <div className="flex flex-wrap justify-between items-end gap-4">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-fg">Live Telemetry</h1>
+              <h1 className="page-title text-2xl font-bold tracking-tight text-fg">Live Telemetry</h1>
               <p className="text-sm text-muted mt-1">Continuous behavioral authentication metrics across all active channels.</p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -406,7 +406,7 @@ export default function AdminPage() {
 
           {activeTab === 'telemetry' && (<>
           {/* KPIs Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="keyed grid grid-cols-1 md:grid-cols-4 gap-6">
             <StatCard title="Active Sessions" value={stats?.active_protected_sessions ?? "--"} sub="Last 15 min" icon={Users} />
             <StatCard title="System Trust" value={stats ? `${stats.system_trust_score.toFixed(1)}%` : "--"} sub="Overall" icon={Keyboard} />
             <StatCard title="High Risk Anomalies" value={stats?.anomalies_prevented_24h ?? "--"} sub="Last 24h" icon={AlertTriangle} />
@@ -554,7 +554,7 @@ export default function AdminPage() {
 
         {/* ─── Audit Evidence Tab ─── */}
         {activeTab === 'audit' && (
-          <div className="space-y-6">
+          <div className="keyed space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-fg">Audit Evidence Chain</h2>
               <button onClick={verifyAuditChain} className="px-4 py-2 text-sm bg-accent-primary text-black rounded-lg hover:opacity-90 flex items-center gap-2">
@@ -600,7 +600,7 @@ export default function AdminPage() {
 
         {/* ─── User Roles Tab ─── */}
         {activeTab === 'roles' && (
-          <div className="space-y-6">
+          <div className="keyed space-y-6">
             <h2 className="text-lg font-bold text-fg">User Role Management</h2>
             <div className="glass-panel rounded-2xl p-6 max-w-md space-y-4">
               <div>
@@ -624,7 +624,7 @@ export default function AdminPage() {
 
         {/* ─── CBS Health Tab ─── */}
         {activeTab === 'cbs' && (
-          <div className="space-y-6">
+          <div className="keyed space-y-6">
             <h2 className="text-lg font-bold text-fg">Core Banking System Health</h2>
             <div className="grid grid-cols-2 gap-4">
               {cbsHealth ? Object.entries(cbsHealth).map(([provider, status]) => (
@@ -645,7 +645,7 @@ export default function AdminPage() {
 
         {/* ─── Banking Fraud & Duress Tab ─── */}
         {activeTab === 'banking' && (
-          <div className="space-y-6">
+          <div className="keyed space-y-6">
             <h2 className="text-lg font-bold text-fg">Fraud Detection & Duress Monitoring</h2>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Duress Check */}
