@@ -19,16 +19,26 @@ _PROXY_HEADERS = ("X-Forwarded-For", "Forwarded", "X-Real-IP")
 _HOSTING_MARKERS = ("RENDER", "VERCEL", "DYNO", "RAILWAY_ENVIRONMENT", "K_SERVICE")
 
 
-def demo_login_allowed(remote_addr: Optional[str], headers) -> bool:
-    if os.environ.get("DEMO_LOGIN") != "1":
-        return False
+def is_hosted() -> bool:
+    """True when the app is running as a deployment rather than on a laptop."""
     if os.environ.get("FLASK_ENV") == "production":
-        return False
-    if any(os.environ.get(name) for name in _HOSTING_MARKERS):
+        return True
+    return any(os.environ.get(name) for name in _HOSTING_MARKERS)
+
+
+def is_local_request(remote_addr: Optional[str], headers) -> bool:
+    """True only for a direct request made on the computer running the app."""
+    if is_hosted():
         return False
     if any(headers.get(name) is not None for name in _PROXY_HEADERS):
         return False
     return remote_addr in _LOOPBACK
+
+
+def demo_login_allowed(remote_addr: Optional[str], headers) -> bool:
+    if os.environ.get("DEMO_LOGIN") != "1":
+        return False
+    return is_local_request(remote_addr, headers)
 
 
 def demo_user(
