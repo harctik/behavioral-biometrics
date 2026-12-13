@@ -15,6 +15,7 @@ import {
   BookOpen,
   Clock,
 } from "lucide-react";
+import { Reveal } from "@/components/motion/Reveal";
 
 /* ── Types ─────────────────────────────────────────────── */
 interface ComplianceControl {
@@ -142,7 +143,7 @@ export default function CompliancePage() {
   return (
     <div style={{ minHeight: "100vh", padding: "24px", maxWidth: "1200px", margin: "0 auto" }}>
       {/* Header */}
-      <div style={{ marginBottom: "24px" }}>
+      <div className="keyed" style={{ marginBottom: "24px" }}>
         <h1 style={{ fontSize: "1.5rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "10px" }}>
           <Shield size={24} style={{ color: "#e9e9e6" }} />
           Compliance Dashboard
@@ -157,10 +158,8 @@ export default function CompliancePage() {
       </div>
 
       {/* Score Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "16px", marginBottom: "24px" }}>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
+      <div className="keyed" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "16px", marginBottom: "24px" }}>
+        <div
           style={{
             padding: "20px",
             borderRadius: "var(--radius-lg)",
@@ -173,7 +172,7 @@ export default function CompliancePage() {
             {overallScore}%
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Self-assessed score</div>
-        </motion.div>
+        </div>
 
         <div style={{ padding: "20px", borderRadius: "var(--radius-lg)", background: "var(--surface)", border: "1px solid var(--border)", textAlign: "center" }}>
           <div style={{ fontSize: "2rem", fontWeight: 800, color: "#22c55e" }}>{passedControls}</div>
@@ -193,10 +192,8 @@ export default function CompliancePage() {
 
       {/* Framework Sections */}
       {complianceSections.map((section) => (
-        <motion.div
+        <Reveal
           key={section.framework}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
           style={{
             marginBottom: "12px",
             borderRadius: "var(--radius-md)",
@@ -267,7 +264,7 @@ export default function CompliancePage() {
               ))}
             </motion.div>
           )}
-        </motion.div>
+        </Reveal>
       ))}
 
       {/* Action Buttons */}

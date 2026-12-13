@@ -218,12 +218,12 @@ export default function SettingsPage() {
     <>
       <header className="h-16 px-6 lg:px-8 flex items-center justify-between shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-medium text-fg">Settings</h1>
+          <h1 className="page-title text-xl font-medium text-fg">Settings</h1>
         </div>
       </header>
 
       <div className="flex-1 overflow-auto p-6 lg:p-8">
-        <div className="max-w-3xl mx-auto space-y-6">
+        <div className="keyed max-w-3xl mx-auto space-y-6">
 
           {/* Tab selector */}
           <div className="flex gap-1.5 bg-surface/60 border border-border rounded-xl p-1.5">

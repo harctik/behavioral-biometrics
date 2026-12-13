@@ -61,10 +61,11 @@ export function RhythmDemo() {
       />
 
       <div className="mt-5 h-36 flex items-end gap-[3px] overflow-hidden border-b border-slate-700" aria-hidden="true">
+        {strokes.length === 0 && <span className="idle-caret w-0.5 h-6 bg-slate-600" />}
         {strokes.map((s) => (
           <div
             key={s.id}
-            className="flex-1 min-w-0 max-w-3 bg-fg rounded-t-[2px]"
+            className="stroke-in flex-1 min-w-0 max-w-3 bg-fg rounded-t-[2px]"
             style={{
               height: `${Math.max(6, Math.min(100, (s.hold / 220) * 100))}%`,
               marginLeft: `${Math.min(14, s.gap / 40)}px`,

@@ -6,6 +6,7 @@ import { UserPlus, LogIn, Activity, Send, ShieldAlert, Shield, CheckCircle2 } fr
 import { getCollector } from "@/lib/behavioral-collector";
 import Link from "next/link";
 import { Mark, Wordmark } from "@/components/Mark";
+import { Reveal } from "@/components/motion/Reveal";
 
 // Map string icon names from artifact to actual Lucide components
 const IconMap: Record<string, LucideIcon> = {
@@ -180,7 +181,7 @@ export default function ArchitectureDocsPage() {
             </Link>
 
             {/* Header */}
-            <div className="mb-12">
+            <div className="keyed mb-12">
               <div className="flex items-center gap-2 text-[var(--accent)] text-sm font-mono mb-4">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Designed around RBI Master Direction 2021</span>
@@ -202,7 +203,7 @@ export default function ArchitectureDocsPage() {
             <h2 id="flow">Complete Working Flow</h2>
             <p>Select a phase below to see how continuous authentication works from registration to escalation.</p>
 
-            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl overflow-hidden mt-8 flex flex-col md:flex-row">
+            <Reveal className="bg-[var(--surface)] border border-[var(--border)] rounded-xl overflow-hidden mt-8 flex flex-col md:flex-row">
               <div className="w-full md:w-1/3 bg-[var(--bg)] border-b md:border-b-0 md:border-r border-[var(--border)] p-4 flex flex-col gap-2">
                 {PHASES.map(p => {
                   const IconComp = IconMap[p.icon];
@@ -243,7 +244,7 @@ export default function ArchitectureDocsPage() {
                   );
                 })}
               </div>
-            </div>
+            </Reveal>
 
             <hr className="border-t border-[var(--border)] my-16" />
 
@@ -251,7 +252,7 @@ export default function ArchitectureDocsPage() {
             <h2 id="ensemble">10-engine scoring pipeline</h2>
             <p>The system utilizes a weighted fusion of 10 engines (rules, statistics and models) to produce a single 0.0–1.0 risk score in real-time.</p>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
+            <Reveal className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-8">
               {ENGINES.map((engine, i) => (
                 <div key={i} className="bg-[var(--surface)] border border-[var(--border)] p-4 rounded-lg flex flex-col justify-between">
                   <div>
@@ -267,7 +268,7 @@ export default function ArchitectureDocsPage() {
                   </div>
                 </div>
               ))}
-            </div>
+            </Reveal>
 
             <hr className="border-t border-[var(--border)] my-16" />
 
@@ -275,7 +276,7 @@ export default function ArchitectureDocsPage() {
             <h2 id="comparison">Existing System vs. This System</h2>
             <p>Where continuous behavioral checks differ from one-time authentication.</p>
 
-            <div className="mt-8 border border-[var(--border)] rounded-lg overflow-x-auto bg-[var(--surface)]">
+            <Reveal className="mt-8 border border-[var(--border)] rounded-lg overflow-x-auto bg-[var(--surface)]">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="bg-[var(--bg)] border-b border-[var(--border)]">
                   <tr>
@@ -294,7 +295,7 @@ export default function ArchitectureDocsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </Reveal>
 
             <div className="my-24"></div>
           </div>

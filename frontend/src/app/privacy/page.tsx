@@ -18,6 +18,7 @@ import {
   Keyboard,
   AlertTriangle,
 } from "lucide-react";
+import { Reveal } from "@/components/motion/Reveal";
 
 /* ── Types ─────────────────────────────────────────────── */
 interface DataCategory {
@@ -175,7 +176,7 @@ export default function PrivacyPage() {
       </nav>
 
       {/* Header */}
-      <div style={{ marginBottom: "24px" }}>
+      <div className="keyed" style={{ marginBottom: "24px" }}>
         <h1 style={{ fontSize: "1.5rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "10px" }}>
           <Database size={24} style={{ color: "#22c55e" }} />
           My Data &amp; Privacy
@@ -186,7 +187,7 @@ export default function PrivacyPage() {
       </div>
 
       {/* Summary Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "16px", marginBottom: "24px" }}>
+      <div className="keyed" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "16px", marginBottom: "24px" }}>
         <div style={{ padding: "16px", borderRadius: "var(--radius-md)", background: "var(--surface)", border: "1px solid var(--border)", textAlign: "center" }}>
           <div style={{ fontSize: "1.8rem", fontWeight: 800 }}>{totalRecords.toLocaleString()}</div>
           <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Total Records</div>
@@ -204,10 +205,8 @@ export default function PrivacyPage() {
       {/* Data Categories */}
       <h2 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "12px" }}>Data I&apos;ve Shared</h2>
       {liveCategories.map((cat) => (
-        <motion.div
+        <Reveal
           key={cat.type}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
           style={{
             padding: "16px",
             marginBottom: "10px",
@@ -241,7 +240,7 @@ export default function PrivacyPage() {
               </span>
             )}
           </div>
-        </motion.div>
+        </Reveal>
       ))}
 
       {/* Consent Management */}

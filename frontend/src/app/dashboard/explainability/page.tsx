@@ -216,7 +216,7 @@ export default function ExplainabilityPage() {
       <header className="h-16 px-8 flex items-center justify-between shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
         <div className="flex items-center gap-3">
           <Brain className="w-5 h-5 text-accent-secondary" />
-          <h1 className="text-xl font-medium text-fg">ML Ensemble Explainability</h1>
+          <h1 className="page-title text-xl font-medium text-fg">ML Ensemble Explainability</h1>
         </div>
         <div className="flex items-center gap-3">
           <RiskBadge level={fusedRisk > 0.6 ? 'high' : fusedRisk > 0.3 ? 'medium' : 'low'} />
@@ -227,7 +227,7 @@ export default function ExplainabilityPage() {
       </header>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="keyed max-w-4xl mx-auto space-y-8">
 
           {/* Global Summary Card */}
           <div className="glass-panel rounded-2xl p-6 grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -504,7 +504,7 @@ export default function DashboardPage() {
         
         {/* Topbar */}
         <header className="min-h-16 px-4 py-2 md:px-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
-          <h1 className="text-xl font-medium text-fg">Account Overview</h1>
+          <h1 className="page-title text-xl font-medium text-fg">Account Overview</h1>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             {enrollment && (
               <div className="flex flex-col items-end">
@@ -532,7 +532,7 @@ export default function DashboardPage() {
 
         {/* Scrollable Content */}
         <div className={`flex-1 overflow-auto p-8 ${demoMode ? 'pb-[420px] sm:pb-8 sm:pr-[380px]' : ''}`}>
-          <div className="max-w-5xl mx-auto space-y-8">
+          <div className="keyed max-w-5xl mx-auto space-y-8">
             
             {/* Balance Hero */}
             <div className="glass-panel rounded-2xl p-8 grid grid-cols-1 md:grid-cols-2 gap-8">

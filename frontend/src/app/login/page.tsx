@@ -268,7 +268,7 @@ export default function LoginPage() {
             className="z-10 w-full max-w-md bg-surface/40 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden"
           >
             <div className="p-8 lg:p-10 relative flex flex-col justify-center">
-              <div className="w-full mx-auto">
+              <div className="keyed w-full mx-auto">
                 {/* Branding */}
                 <Link href="/" aria-label="AetherAuth home" className="inline-flex mb-6 text-fg">
                   <Wordmark />
@@ -448,7 +448,7 @@ export default function LoginPage() {
             className="z-10 w-full max-w-lg bg-surface/40 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden"
           >
             <div className="h-1 bg-cyan-500" />
-            <div className="p-8 lg:p-10">
+            <div className="keyed p-8 lg:p-10">
               {/* Header */}
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-10 bg-cyan-500/10 border border-cyan-500/30 rounded-xl flex items-center justify-center">

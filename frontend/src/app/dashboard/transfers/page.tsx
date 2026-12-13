@@ -259,12 +259,12 @@ export default function TransfersPage() {
   return (
     <>
       <header className="h-16 px-6 lg:px-8 flex items-center justify-between shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
-        <h1 className="text-xl font-medium text-fg">Transfers</h1>
+        <h1 className="page-title text-xl font-medium text-fg">Transfers</h1>
         <NotificationBell />
       </header>
 
       <div className="flex-1 overflow-auto p-6 lg:p-8">
-        <div className="max-w-5xl mx-auto space-y-8">
+        <div className="keyed max-w-5xl mx-auto space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
 
             {/* Transfer form — 3 cols */}
