@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from flask import current_app
 
 from app.api.helpers import resolve_query
+from app.database import decode_features
 from app.models.cognitive_engine import run_cognitive_analysis
 
 logger = logging.getLogger(__name__)
@@ -198,9 +199,12 @@ class TransactionService:
                 )
                 row = conn.execute(query, (session_id,)).fetchone()
                 if row and row[0]:
-                    ext_feat = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-        except Exception:
-            pass
+                    ext_feat = decode_features(row[0])
+        except Exception as exc:
+            logger.warning("Stored behavioural features could not be read: %s", exc)
+            if decision == "allow":
+                decision = "step_up_required"
+                reasons.append("Behavioural data could not be checked")
 
         cog = run_cognitive_analysis(ext_feat) if ext_feat else {}
         cog_risk = cog.get("cognitive_risk", 0.0) * rail_mult

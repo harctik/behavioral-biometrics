@@ -64,9 +64,7 @@ class AccountRecoveryVerifySchema(BaseModel):
     def require_distinct_samples(self) -> "AccountRecoveryVerifySchema":
         if len({s.typed_text for s in self.samples}) != len(self.samples):
             raise ValueError("Each sample must be a different prompt")
-        timings = {
-            str(s.behavioral_data.get("keystroke_events")) for s in self.samples
-        }
+        timings = {str(s.behavioral_data.get("keystroke_events")) for s in self.samples}
         if len(timings) != len(self.samples):
             raise ValueError("Each sample needs its own typing data")
         return self
