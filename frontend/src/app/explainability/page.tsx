@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { Brain, Info, ChevronDown, ChevronUp, Zap } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { getCollector } from "@/lib/behavioral-collector";
+import { Reveal } from "@/components/motion/Reveal";
 
 /* ── Types ─────────────────────────────────────────────── */
 interface FeatureContribution {
@@ -231,7 +232,7 @@ export default function ExplainabilityPage() {
   return (
     <div style={{ minHeight: "100vh", padding: "24px", maxWidth: "1100px", margin: "0 auto" }}>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
+      <div className="keyed" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
         <div>
           <h1 style={{ fontSize: "1.5rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "10px" }}>
             <Brain size={24} style={{ color: "#a8a8a3" }} />
@@ -263,7 +264,7 @@ export default function ExplainabilityPage() {
       </div>
 
       {/* Score Summary */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "16px", marginBottom: "24px" }}>
+      <div className="keyed" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "16px", marginBottom: "24px" }}>
         <div style={{
           padding: "16px", borderRadius: "var(--radius-md)",
           background: "var(--surface)", border: "1px solid var(--border)", textAlign: "center",
@@ -354,7 +355,7 @@ export default function ExplainabilityPage() {
       </div>
 
       {/* Explanation Info */}
-      <div style={{
+      <Reveal style={{
         padding: "16px", borderRadius: "var(--radius-md)",
         background: "rgba(244,244,242,0.06)", border: "1px solid rgba(244,244,242,0.15)",
         display: "flex", gap: "10px", alignItems: "flex-start",
@@ -372,7 +373,7 @@ export default function ExplainabilityPage() {
           This explainability layer was designed with
           RBI Master Direction 2021 expectations for transparent automated risk scoring in mind.
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }

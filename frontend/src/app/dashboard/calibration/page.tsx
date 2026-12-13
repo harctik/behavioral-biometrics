@@ -183,7 +183,7 @@ export default function CalibrationPage() {
       <header className="h-16 px-8 flex items-center justify-between shrink-0 border-b border-border bg-surface/40 backdrop-blur-sm z-10">
         <div className="flex items-center gap-3">
           <Fingerprint className="w-5 h-5 text-accent-primary" />
-          <h1 className="text-xl font-medium text-fg">Behavioral Calibration</h1>
+          <h1 className="page-title text-xl font-medium text-fg">Behavioral Calibration</h1>
         </div>
         {enrollment && (
           <div className="flex items-center gap-2 text-xs text-muted">
@@ -199,7 +199,7 @@ export default function CalibrationPage() {
       </header>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-3xl mx-auto space-y-8">
+        <div className="keyed max-w-3xl mx-auto space-y-8">
 
           {/* Phase: Intro */}
           {phase === 'intro' && (

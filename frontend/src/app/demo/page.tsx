@@ -160,7 +160,7 @@ export default function DemoPage() {
   return (
     <div className="min-h-screen p-8 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="mb-10">
+      <div className="keyed mb-10">
         <div className="flex items-center gap-3 mb-3">
           <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center">
             <Activity className="w-5 h-5 text-blue-400" />
@@ -176,7 +176,7 @@ export default function DemoPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* ── Section A: Signal Capture ──────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="keyed lg:col-span-2 space-y-6">
           <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
             <div className="flex items-center gap-2 mb-4">
               <Keyboard className="w-5 h-5 text-blue-400" />
@@ -285,7 +285,7 @@ export default function DemoPage() {
         </div>
 
         {/* ── Section B: Risk Engine Output ──────────────────────────── */}
-        <div className="space-y-6">
+        <div className="keyed space-y-6">
           <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
             <div className="flex items-center gap-2 mb-5">
               <Brain className="w-5 h-5 text-violet-400" />

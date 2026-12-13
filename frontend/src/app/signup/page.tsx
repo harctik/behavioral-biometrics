@@ -413,7 +413,7 @@ export default function SignUpPage() {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="w-full max-w-md relative z-10 glass-panel-glow rounded-3xl p-8 overflow-hidden"
         >
-          <div className="space-y-6 text-center">
+          <div className="keyed space-y-6 text-center">
             <div className="mx-auto w-16 h-16 bg-emerald-500/10 flex items-center justify-center rounded-full border border-emerald-500/20">
               <ShieldCheck className="w-8 h-8 text-emerald-400" />
             </div>
@@ -463,7 +463,7 @@ export default function SignUpPage() {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="w-full max-w-md relative z-10 glass-panel-glow rounded-3xl p-8 overflow-hidden"
         >
-          <div className="space-y-6 text-center">
+          <div className="keyed space-y-6 text-center">
             <div className="mx-auto w-16 h-16 bg-cyan-500/10 flex items-center justify-center rounded-full border border-cyan-500/20">
               <Mail className="w-8 h-8 text-cyan-400" />
             </div>
@@ -529,7 +529,7 @@ export default function SignUpPage() {
           className="w-full max-w-[1000px] lg:h-[calc(100vh-2rem)] lg:max-h-[760px] relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch"
         >
           {/* ── Left Column: Form ── */}
-          <div className="lg:col-span-5 glass-panel-glow rounded-3xl p-5 lg:p-7 relative overflow-hidden flex flex-col lg:h-full bg-slate-950/60 border border-white/5">
+          <div className="keyed lg:col-span-5 glass-panel-glow rounded-3xl p-5 lg:p-7 relative overflow-hidden flex flex-col lg:h-full bg-slate-950/60 border border-white/5">
             
             <div className="flex items-center gap-3 mb-5 shrink-0">
               <Link href="/" aria-label="AetherAuth home" className="shrink-0 text-fg">

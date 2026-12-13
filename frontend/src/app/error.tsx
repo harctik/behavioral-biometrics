@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 import { ShieldAlert, RefreshCcw } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 export default function Error({
   error,
@@ -17,10 +16,8 @@ export default function Error({
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6">
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center shadow-2xl"
+      <div 
+        className="keyed max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center shadow-2xl"
       >
         <div className="w-16 h-16 bg-red-500/20 rounded-2xl flex items-center justify-center mx-auto mb-6">
           <ShieldAlert className="w-8 h-8 text-red-500" />
@@ -55,7 +52,7 @@ export default function Error({
             </p>
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

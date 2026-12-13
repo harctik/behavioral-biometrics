@@ -23,8 +23,8 @@ export function AuthButton(props: React.ComponentProps<"button">) {
   return (
     <button
       className={cn(
-        "w-full bg-fg hover:bg-white text-black font-semibold h-11 rounded-md",
-        "transition-colors flex items-center justify-center gap-2",
+        "keycap w-full bg-fg hover:bg-white text-black font-semibold h-11 rounded-md",
+        "flex items-center justify-center gap-2",
         "disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-fg",
         className
       )}

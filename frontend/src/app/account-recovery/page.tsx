@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Fingerprint, ShieldCheck, AlertTriangle, CheckCircle, Keyboard } from "lucide-react";
 import { getCollector } from "@/lib/behavioral-collector";
 import { TypingDNA } from "@/components/behavioral/TypingDNA";
+import { Cadence } from "@/components/motion/Cadence";
 
 const RECOVERY_PROMPTS = [
   "The quick brown fox jumps over the lazy dog",
@@ -204,7 +205,7 @@ function AccountRecoveryInner() {
             className="z-10 w-full max-w-lg bg-surface/40 backdrop-blur-xl border border-white/10 rounded-3xl shadow-2xl overflow-hidden"
           >
             <div className="h-1 bg-amber-500" />
-            <div className="p-8 lg:p-10">
+            <div className="keyed p-8 lg:p-10">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-10 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5 text-amber-400" />
@@ -306,7 +307,7 @@ export default function AccountRecoveryPage() {
   return (
     <Suspense fallback={
       <div className="flex flex-1 min-h-screen items-center justify-center">
-        <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+        <Cadence loop className="h-8" />
       </div>
     }>
       <AccountRecoveryInner />

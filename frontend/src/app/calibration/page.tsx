@@ -219,7 +219,7 @@ export default function CalibrationPage() {
                 </motion.div>
 
                 <div>
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+                  <h1 className="page-title text-2xl font-bold tracking-tight text-slate-100">
                     Behavioral Enrollment
                   </h1>
                   <p className="text-slate-400 text-sm leading-relaxed mt-2 max-w-sm mx-auto">
