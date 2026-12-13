@@ -261,6 +261,16 @@ def validate_session_ownership(session: Dict[str, Any]) -> Optional[tuple]:
     return None
 
 
+def deny_foreign_session(session_id: str):
+    """Return a 403 response if ``session_id`` is another user's session.
+
+    Returns ``None`` when the caller owns it, or when there is no such active
+    session, so each route keeps its own "not found" answer.
+    """
+    session = get_session_cached(session_id)
+    return validate_session_ownership(session) if session else None
+
+
 def resolve_query(db, base_query: str) -> str:
     """Replaces :param indicators with ? for unified QueryAdapter."""
     return base_query.replace(":param", "?")

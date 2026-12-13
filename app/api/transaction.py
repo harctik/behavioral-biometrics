@@ -293,6 +293,12 @@ class TransactionSignIntent(Resource):
         payload = request.get_json() or {}
         if not {"session_id", "amount", "operation", "nonce"}.issubset(payload):
             return {"error": "Missing required intent fields"}, 400
+        session = get_session_cached(payload["session_id"])
+        if not session:
+            return {"error": "Invalid session"}, 404
+        err = validate_session_ownership(session)
+        if err:
+            return err
         return {
             "signature": sign_operation(payload, current_app.config["TXN_SIGNING_KEY"])
         }, 200
