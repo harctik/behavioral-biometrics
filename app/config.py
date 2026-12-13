@@ -1,7 +1,7 @@
-from cryptography.fernet import Fernet
 from datetime import timedelta
 
-from pydantic import Field, field_validator
+from cryptography.fernet import Fernet
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,9 @@ class Settings(BaseSettings):
         env_prefix="",
         extra="ignore",
     )
+
+    # Declared first: the validators below read it to apply production rules.
+    FLASK_ENV: str = Field(default="development")
 
     # API key (used in .env, must be declared)
     api_key: str = Field(default="")
@@ -38,7 +41,6 @@ class Settings(BaseSettings):
     # Flask configuration
     SECRET_KEY: str = Field(default="dev-secret-key-change-in-production")
     DEBUG: bool = Field(default=False)
-    FLASK_ENV: str = Field(default="development")
     # JWT configuration — 15 minute tokens; continuous auth systems need short-lived access
     JWT_ACCESS_TOKEN_EXPIRES_MINUTES: int = 15
     JWT_REFRESH_TOKEN_EXPIRES_DAYS: int = 30
@@ -107,7 +109,9 @@ class Settings(BaseSettings):
     SESSION_INACTIVITY_TIMEOUT_MINUTES: int = 15  # RBI mandate for netbanking
     MAX_LOGIN_ATTEMPTS: int = 5
     LOCKOUT_DURATION_MINUTES: int = 15
-    SUSPICIOUS_LOGIN_ALERT_THRESHOLD: int = 3  # Send alert email after this many failed attempts
+    SUSPICIOUS_LOGIN_ALERT_THRESHOLD: int = (
+        3  # Send alert email after this many failed attempts
+    )
     CSRF_ENABLED: bool = True
     CSRF_HEADER_NAME: str = "X-CSRF-Token"
     # Feature extraction configuration
@@ -250,8 +254,29 @@ class Settings(BaseSettings):
             v = v.strip()
             # Normalise legacy postgres:// scheme to postgresql:// for SQLAlchemy 2.x
             if v.startswith("postgres://"):
-                v = "postgresql://" + v[len("postgres://"):]
+                v = "postgresql://" + v[len("postgres://") :]
         return v
+
+    @model_validator(mode="after")
+    def require_real_secrets_in_production(self):
+        """Refuse to start in production on a missing, default or example secret.
+
+        The field validators only run for values that were supplied, so an
+        unset secret would otherwise keep its built-in default.
+        """
+        if self.FLASK_ENV != "production":
+            return self
+        weak = [
+            name
+            for name in ("SECRET_KEY", "JWT_SECRET_KEY", "TXN_SIGNING_KEY")
+            if getattr(self, name).startswith(("dev-", "change-me", "your-"))
+            or not getattr(self, name)
+        ]
+        if not self.BACKUP_FERNET:
+            weak.append("BACKUP_FERNET")
+        if weak:
+            raise ValueError("Set real values in production for: " + ", ".join(weak))
+        return self
 
     def init_app(self, app):
         """Initialize Flask app with settings"""

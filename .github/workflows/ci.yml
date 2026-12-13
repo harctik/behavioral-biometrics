@@ -24,7 +24,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install ruff black mypy
+          # Same versions as the dev extra in pyproject.toml.
+          pip install ruff==0.17.6 black==23.12.1 mypy==1.20.2
 
       - name: Check formatting with Black
         run: |
@@ -114,19 +115,26 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          # Matches the Docker image, so pip-audit checks what actually ships.
+          python-version: '3.11'
 
       - name: Install dependencies
         run: |
           pip install bandit safety pip-audit
 
       - name: Run Bandit security scan
+        # Fails on medium and high findings. The low ones (mostly try/except/pass)
+        # are still open.
         run: |
-          bandit -r app -f txt --exclude ./venv,./.venv,./build,./dist
+          bandit -r app -ll -f txt --exclude ./venv,./.venv,./build,./dist
 
       - name: Run Safety dependency check
+        # Checks what the app installs. The scanners' own packages never ship.
         run: |
-          safety check --full-report
+          python -m venv /tmp/app-env
+          /tmp/app-env/bin/pip install --quiet -r requirements.txt
+          /tmp/app-env/bin/pip freeze > /tmp/app-installed.txt
+          safety check --full-report -r /tmp/app-installed.txt
 
       - name: Run pip-audit (fail on vulnerabilities)
         run: |

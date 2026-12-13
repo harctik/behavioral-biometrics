@@ -288,6 +288,17 @@ export interface KeystrokeProfile {
  * Map a raw key identifier to a privacy-safe category.
  * Matches the backend DigraphProfileExtractor._categorize_key().
  */
+/**
+ * Fields whose typed characters must never be recorded. The type attribute alone
+ * is not enough: "Show password" turns a password input into a text input.
+ */
+function isSecretField(el: HTMLInputElement | null): boolean {
+  if (!el?.getAttribute) return false;
+  if (el.type === "password") return true;
+  const hint = `${el.getAttribute("autocomplete") ?? ""} ${el.getAttribute("name") ?? ""} ${el.id ?? ""}`;
+  return /password|passcode|one-time-code|otp|(^|[\s_-])(pin|cvv|cvc)([\s_-]|$)|cc-|card-?number|account-?number/i.test(hint);
+}
+
 function categorizeKey(key: string): string | null {
   if (!key || key.length === 0) return null;
   const k = key.toLowerCase();
@@ -333,15 +344,22 @@ function categorizeKey(key: string): string | null {
 function collectDeviceFingerprint(): DeviceFingerprint | null {
   if (typeof window === "undefined") return null;
   try {
-    const nav = navigator as any;
+    const nav = navigator as Navigator & {
+      connection?: { effectiveType?: string };
+      mozConnection?: { effectiveType?: string };
+      webkitConnection?: { effectiveType?: string };
+      deviceMemory?: number;
+      userAgentData?: { platform?: string };
+    };
     // WebGL renderer
     let webglRenderer = "unknown";
     try {
       const canvas = document.createElement("canvas");
-      const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      const gl = (canvas.getContext("webgl") ||
+        canvas.getContext("experimental-webgl")) as WebGLRenderingContext | null;
       if (gl) {
-        const dbg = (gl as any).getExtension("WEBGL_debug_renderer_info");
-        if (dbg) webglRenderer = (gl as any).getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "unknown";
+        const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+        if (dbg) webglRenderer = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "unknown";
       }
     } catch { /* WebGL unavailable */ }
     // Pointer type
@@ -476,8 +494,9 @@ export class BehavioralCollector {
       // Collect device fingerprint once (Gap 9)
       this._deviceFingerprint = collectDeviceFingerprint();
       // Async battery level
-      if ('getBattery' in navigator && typeof (navigator as any).getBattery === 'function') {
-        (navigator as any).getBattery().then((b: any) => {
+      const batteryNav = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> };
+      if (typeof batteryNav.getBattery === 'function') {
+        batteryNav.getBattery().then((b) => {
           if (this._deviceFingerprint) this._deviceFingerprint.battery_level = b.level;
         }).catch(() => {});
       }
@@ -631,10 +650,10 @@ export class BehavioralCollector {
       const hold = now - downTime;
       const flight = this.lastKeyUpTime !== null ? now - this.lastKeyUpTime : 0;
       const target = e.target as HTMLInputElement;
-      const isPassword = target?.type === "password";
+      const isSecret = isSecretField(target);
 
       this.keystrokeEvents.push({
-        key: isPassword ? "MASKED" : (e.key || "Unknown"),
+        key: isSecret ? "MASKED" : (e.key || "Unknown"),
         timestamp: now,
         hold_time: Math.max(0, hold),
         flight_time: Math.max(0, flight),
@@ -898,11 +917,13 @@ export class BehavioralCollector {
       this.cleanupFns.push(() => window.removeEventListener("devicemotion", onMotion));
     };
 
-    if (typeof (DeviceMotionEvent as any).requestPermission === "function") {
+    const motionEvent = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> };
+
+    if (typeof motionEvent.requestPermission === "function") {
       // For iOS 13+: permission must be requested via user gesture.
       // We attach a one-time click listener to request it.
       const requestPerm = () => {
-        (DeviceMotionEvent as any).requestPermission()
+        motionEvent.requestPermission?.()
           .then((state: string) => {
             if (state === "granted") attach();
           })
@@ -922,7 +943,7 @@ export class BehavioralCollector {
     // Copy-paste/cut detection
     const onPasteCut = (e: ClipboardEvent) => {
       const target = e.target as HTMLInputElement;
-      if (e.type === "cut" && target?.type === "password") return; // exclude cut from password
+      if (e.type === "cut" && isSecretField(target)) return; // exclude cut from password
       
       lastPasteTime = Date.now();
       const text = e.clipboardData?.getData("text") || "";
