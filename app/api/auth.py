@@ -670,6 +670,19 @@ class LoginVerify(Resource):
         return resp
 
 
+def _score_recovery_sample(extractor, stored, behavioral_data) -> float:
+    """Score one typing sample against the stored profile without ingesting it."""
+    events = behavioral_data.get("keystroke_events") or []
+    if len(events) < 3:
+        return 0.0
+    profile = extractor.extract_profile(events, source="recovery")
+    if not profile or profile.get("meta", {}).get("unique_keys", 0) < 2:
+        return 0.0
+    from app.models.passive_enrollment import get_enrollment_manager
+
+    return get_enrollment_manager()._compute_digraph_match_score(stored, profile)
+
+
 @auth_ns.route("/account-recovery/verify")
 class AccountRecoveryVerify(Resource):
     @auth_ns.response(200, "Account unlocked")
@@ -696,49 +709,25 @@ class AccountRecoveryVerify(Resource):
         total_score = 0.0
 
         try:
+            from app.models.digraph_profile import get_digraph_extractor
             from app.models.passive_enrollment import get_enrollment_manager
 
-            enrollment_mgr = get_enrollment_manager()
-
-            # Get stored profile for comparison
-            for _idx, _typed_text in enumerate(data.typed_texts):
-                # Use the behavioral data to compute a match score
-                behavioral_data = data.behavioral_data or {}
-                keystroke_events = behavioral_data.get("keystroke_events", [])
-
-                if keystroke_events and len(keystroke_events) >= 3:
-                    try:
-                        from app.models.digraph_profile import get_digraph_extractor
-
-                        extractor = get_digraph_extractor()
-                        digraph_profile = extractor.extract_profile(
-                            keystroke_events, source="recovery"
-                        )
-                        if (
-                            digraph_profile
-                            and digraph_profile.get("meta", {}).get("unique_keys", 0)
-                            >= 2
-                        ):
-                            # Compare without ingesting
-                            stored = enrollment_mgr._load_digraph_state(user_id)
-                            if stored and stored.get("per_key_hold"):
-                                score = enrollment_mgr._compute_digraph_match_score(
-                                    stored, digraph_profile
-                                )
-                                total_score += score
-                                if score >= 0.6:
-                                    match_count += 1
-                    except Exception:
-                        logger.error(
-                            "Recovery sample %d comparison failed", _idx, exc_info=True
-                        )
-
+            stored = get_enrollment_manager()._load_digraph_state(user_id)
+            if stored and stored.get("per_key_hold"):
+                for sample in data.samples:
+                    score = _score_recovery_sample(
+                        get_digraph_extractor(), stored, sample.behavioral_data
+                    )
+                    total_score += score
+                    if score >= 0.6:
+                        match_count += 1
         except Exception:
             logger.error("Recovery verification failed", exc_info=True)
+            match_count = 0
 
-        # ── Decision: 2 out of 3 samples must match ────────────────────
-        # If we couldn't compute scores (no profile yet), be lenient
-        if match_count >= 2 or (total_score == 0 and len(data.typed_texts) >= 3):
+        # Two of the three samples must match. No stored profile, or a failure
+        # while scoring, leaves the account locked.
+        if match_count >= 2:
             AuthService.unblock_user(user_id)
             AuthService.consume_recovery_token(data.recovery_token)
 

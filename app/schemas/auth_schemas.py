@@ -1,9 +1,10 @@
 import re
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from pydantic import (
     BaseModel,
     EmailStr,
+    Field,
     StringConstraints,
     field_validator,
     model_validator,
@@ -46,12 +47,29 @@ class LoginVerifySchema(BaseModel):
     keystroke_profile: dict = {}
 
 
+class RecoverySample(BaseModel):
+    """One typed prompt together with the timing captured while typing it."""
+
+    typed_text: str = Field(min_length=10, max_length=300)
+    behavioral_data: dict
+
+
 class AccountRecoveryVerifySchema(BaseModel):
-    """Account recovery: re-verify identity via multiple typing samples."""
+    """Account recovery: re-verify identity via three separate typing samples."""
 
     recovery_token: str
-    typed_texts: list = []
-    behavioral_data: dict = {}
+    samples: List[RecoverySample] = Field(min_length=3, max_length=3)
+
+    @model_validator(mode="after")
+    def require_distinct_samples(self) -> "AccountRecoveryVerifySchema":
+        if len({s.typed_text for s in self.samples}) != len(self.samples):
+            raise ValueError("Each sample must be a different prompt")
+        timings = {
+            str(s.behavioral_data.get("keystroke_events")) for s in self.samples
+        }
+        if len(timings) != len(self.samples):
+            raise ValueError("Each sample needs its own typing data")
+        return self
 
 
 class ForgotPasswordSchema(BaseModel):

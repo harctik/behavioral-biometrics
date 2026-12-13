@@ -4,7 +4,7 @@ import { getBackendUrl } from '@/lib/backend-url';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { recovery_token, typed_texts, behavioral_data } = body;
+    const { recovery_token, samples } = body;
 
     const backendUrl = getBackendUrl();
 
@@ -15,8 +15,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         recovery_token,
-        typed_texts,
-        behavioral_data,
+        samples,
       }),
     });
 
