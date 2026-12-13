@@ -22,7 +22,7 @@ from flask_restx import Namespace, Resource, fields
 from pydantic import ValidationError
 
 from app.api.helpers import deny_foreign_session, resolve_query
-from app.demo_login import demo_user
+from app.demo_login import demo_user, is_local_request
 from app.error_handling import make_error_response
 from app.extensions import get_db, get_redis, limiter
 from app.schemas.auth_schemas import (
@@ -990,7 +990,9 @@ class ResendVerification(Resource):
                 logger.error("Failed to resend verification email: %s", exc)
 
         response = {"success": True, "message": "Verification code sent"}
-        if not has_real_mail:
+        if not has_real_mail and is_local_request(
+            request.remote_addr, request.headers
+        ):
             response["verification_code"] = verification_code
             response["dev_mode"] = True
 
@@ -1121,17 +1123,15 @@ class SendOtpEmail(Resource):
 
         # In console/dev mode, return the OTP directly so the frontend can display it
         # This is ONLY for development — in production, mail_service.backend != "console"
-        if is_console_mode:
+        if is_console_mode and mail_service:
+            # Stands in for the email on a developer machine; withheld when hosted.
+            mail_service.send(email, "Your Login OTP", f"Code: {otp_code}")
+        if is_console_mode and is_local_request(request.remote_addr, request.headers):
             response["otp_code"] = otp_code
             response["dev_mode"] = True
             response[
                 "message"
             ] = "OTP generated (dev mode — no email service configured)"
-            logger.info(
-                "[DEV OTP] User %d OTP: %s (console backend, code returned in response)",
-                user_id,
-                otp_code,
-            )
 
         return response, 200
 

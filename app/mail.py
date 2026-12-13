@@ -22,6 +22,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
 
+from app.demo_login import is_hosted
+
 logger = logging.getLogger(__name__)
 
 
@@ -341,10 +343,6 @@ class MailService:
         try:
             import resend
 
-            logger.info(
-                "Resend API Key prefix configured as: %s",
-                str(self.resend_api_key)[:7] if self.resend_api_key else "None",
-            )
             resend.api_key = self.resend_api_key
             params: dict = {
                 "from": sender,
@@ -369,6 +367,14 @@ class MailService:
 
     def _send_console(self, to: str, subject: str, text: str, sender: str) -> bool:
         """Log email to console (development/testing fallback)."""
+        if is_hosted():
+            # Bodies carry one-time codes and reset links: never log them.
+            logger.error(
+                "No mail service configured; not delivered: To=%s Subject=%s",
+                to,
+                subject,
+            )
+            return False
         logger.info(
             "[CONSOLE MAIL] From=%s To=%s Subject=%s\n%s",
             sender,
