@@ -20,7 +20,9 @@ function AccountRecoveryInner() {
 
   const [currentPromptIdx, setCurrentPromptIdx] = useState(0);
   const [typedText, setTypedText] = useState("");
-  const [completedSamples, setCompletedSamples] = useState<string[]>([]);
+  const [completedSamples, setCompletedSamples] = useState<
+    { typed_text: string; behavioral_data: { keystroke_events: unknown[] } }[]
+  >([]);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -80,12 +82,17 @@ function AccountRecoveryInner() {
 
   const handleNextSample = async (e: FormEvent) => {
     e.preventDefault();
-    const newSamples = [...completedSamples, typedText];
+    const collector = getCollector();
+    // Take this prompt's timing before the collector is cleared for the next one.
+    const { keystroke_events } = await collector.flush("recovery_verify");
+    const newSamples = [
+      ...completedSamples,
+      { typed_text: typedText, behavioral_data: { keystroke_events } },
+    ];
     setCompletedSamples(newSamples);
     setTypedText("");
 
     // Reset collector for next sample
-    const collector = getCollector();
     collector.reset();
     collector.start();
     setKeystrokeCount(0);
@@ -99,16 +106,13 @@ function AccountRecoveryInner() {
       setIsVerifying(true);
       setError("");
 
-      const behavioralData = await collector.flush("recovery_verify");
-
       try {
         const res = await fetch("/api/auth/account-recovery", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             recovery_token: recoveryToken,
-            typed_texts: newSamples,
-            behavioral_data: behavioralData,
+            samples: newSamples,
           }),
         });
         const data = await res.json();
@@ -118,6 +122,8 @@ function AccountRecoveryInner() {
             setFailed(true);
           } else {
             setError(data.error || "Recovery verification failed.");
+            setCompletedSamples([]);
+            setCurrentPromptIdx(0);
           }
           return;
         }
