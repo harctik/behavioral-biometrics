@@ -1,95 +1,70 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { RhythmTape } from "@/components/typing/RhythmTape";
+import { useTypingCapture } from "@/lib/typing-capture";
 
-type Stroke = { id: number; key: string; hold: number; gap: number };
-
-const MAX_BARS = 36;
+const MAX_KEYS = 40;
 
 /**
- * Landing page illustration that uses real input: bar height is how long a key
- * was held, the space before it is the pause since the previous key.
- * This component keeps its readings in local state only.
+ * The landing page's one live element: type anything and your own rhythm is
+ * drawn as a tape. Every bar is measured from your keys in this browser. It
+ * is not sent anywhere.
  */
 export function RhythmDemo() {
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const downAt = useRef(new Map<string, { time: number; gap: number }>());
-  const lastUp = useRef<number | null>(null);
-  const nextId = useRef(0);
+  const typing = useTypingCapture();
+  const [text, setText] = useState("");
+  const strokes = typing.strokes.slice(-MAX_KEYS);
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.repeat || e.key.length !== 1) return;
-    const now = performance.now();
-    const gap = lastUp.current === null ? 0 : Math.max(0, now - lastUp.current);
-    downAt.current.set(e.code, { time: now, gap });
-  };
-
-  const onKeyUp = (e: React.KeyboardEvent) => {
-    const down = downAt.current.get(e.code);
-    if (!down) return;
-    downAt.current.delete(e.code);
-    const now = performance.now();
-    lastUp.current = now;
-    const stroke: Stroke = {
-      id: nextId.current++,
-      key: e.key === " " ? "␣" : e.key,
-      hold: now - down.time,
-      gap: down.gap,
-    };
-    setStrokes((prev) => [...prev, stroke].slice(-MAX_BARS));
-  };
-
-  const average = (pick: (s: Stroke) => number) =>
-    strokes.length ? Math.round(strokes.reduce((sum, s) => sum + pick(s), 0) / strokes.length) : null;
-  const hold = average((s) => s.hold);
-  const gap = average((s) => Math.min(s.gap, 1000));
+  const holds = strokes.filter((s) => s.hold !== null).map((s) => s.hold as number);
+  const gaps = strokes.filter((s) => s.gap !== null).map((s) => s.gap as number);
+  const mean = (v: number[]) => (v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null);
+  const hold = mean(holds);
+  const gap = mean(gaps);
 
   return (
-    <div className="border border-slate-800 rounded-xl bg-surface p-5 sm:p-6">
+    <div className="border border-slate-800 rounded-lg bg-surface p-5 sm:p-6">
       <label htmlFor="rhythm-input" className="block text-sm font-semibold">
-        Type a sentence to see your own rhythm
+        Type anything and watch your own rhythm
       </label>
       <input
         id="rhythm-input"
         type="text"
         autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
         spellCheck={false}
-        placeholder="The quick brown fox"
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
-        className="mt-3 w-full h-11 rounded-md px-3.5 text-sm placeholder:text-slate-600"
+        placeholder="A few words is enough"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (e.target.value === "") typing.reset();
+        }}
+        onKeyDown={typing.handlers.onKeyDown}
+        onKeyUp={typing.handlers.onKeyUp}
+        onInput={typing.handlers.onInput}
+        className="mt-3 w-full h-12 rounded-md px-3.5 text-base placeholder:text-slate-600"
       />
 
-      <div className="mt-5 h-36 flex items-end gap-[3px] overflow-hidden border-b border-slate-700" aria-hidden="true">
-        {strokes.length === 0 && <span className="idle-caret w-0.5 h-6 bg-slate-600" />}
-        {strokes.map((s) => (
-          <div
-            key={s.id}
-            className="stroke-in flex-1 min-w-0 max-w-3 bg-fg rounded-t-[2px]"
-            style={{
-              height: `${Math.max(6, Math.min(100, (s.hold / 220) * 100))}%`,
-              marginLeft: `${Math.min(14, s.gap / 40)}px`,
-            }}
-            title={`${s.key}: held ${Math.round(s.hold)} ms`}
-          />
-        ))}
+      <div className="mt-6">
+        <RhythmTape keys={strokes} label="Your tape" height={132} />
       </div>
 
-      <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+      <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
         {[
-          ["Keys", strokes.length || "0"],
-          ["Avg. hold", hold === null ? "–" : `${hold} ms`],
-          ["Avg. gap", gap === null ? "–" : `${gap} ms`],
+          ["Keys", String(strokes.length)],
+          ["Average hold", hold === null ? "none yet" : `${hold} ms`],
+          ["Average pause", gap === null ? "none yet" : `${gap} ms`],
         ].map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs text-muted">{label}</dt>
+            <dt className="text-sm text-muted">{label}</dt>
             <dd className="mt-1 font-mono text-lg tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-4 text-xs text-slate-500">
-        Bar height is key hold time and spacing is the pause before each key. The chart is drawn in your
-        browser. When you are signed in, the app also collects typing and pointer timing for your profile.
+      <p className="mt-5 text-sm text-muted leading-relaxed">
+        Dark bar: the pause before the key. White bar: how long it was held. The amber bar is the key you pressed last.
+        Drawn in this tab from your own key presses and not sent anywhere.
       </p>
     </div>
   );

@@ -577,3 +577,35 @@ a[href]:active {
 
 .page-in { animation: route-in 0.26s var(--strike) both; }
 .page-out { animation: route-out 0.14s ease-in both; }
+
+@keyframes offline-in { from { transform: translateY(-100%); } }
+.offline-in { animation: offline-in 0.2s var(--strike) both; }
+
+/* Score digits that drop in one after another */
+.flap-row { display: inline-flex; gap: 3px; font-variant-numeric: tabular-nums; }
+.flap {
+  display: inline-block;
+  min-width: 0.72em;
+  text-align: center;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 0 0.12em;
+  font-family: var(--font-mono);
+  line-height: 1.25;
+  animation: flap-drop 0.34s var(--strike) backwards;
+  position: relative;
+}
+.flap::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto 0;
+  height: 1px;
+  background: #000;
+  opacity: 0.7;
+}
+@keyframes flap-drop {
+  0% { transform: rotateX(-90deg); transform-origin: top; opacity: 0; }
+  100% { transform: rotateX(0); transform-origin: top; opacity: 1; }
+}
+.chart-bar { transform-box: fill-box; transform-origin: bottom; animation: strike 0.3s var(--strike) backwards; }

@@ -273,12 +273,8 @@ function LoginFlow() {
               Start over
             </AuthButton>
             <p className="text-sm text-muted leading-relaxed">
-              A different keyboard, an injury or typing in a hurry can all shift your rhythm. If this keeps
-              happening on your own device,{" "}
-              <Link href="/account-recovery" className="type-link text-fg">
-                recover your account
-              </Link>
-              .
+              Nothing is locked. A different keyboard, an injury or typing in a hurry can all shift your rhythm, so
+              start over and type the phrase at your usual pace.
             </p>
           </div>
         </AuthShell>
