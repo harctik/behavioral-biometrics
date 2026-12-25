@@ -314,14 +314,33 @@ class TestComplianceNamespace:
         resp = client.get("/api/v1/compliance/dsar", headers=auth_headers)
         assert resp.status_code == 400
 
-    def test_anonymize_requires_mfa(self, client, logged_in_user, auth_headers):
-        resp = client.post(
+    def test_anonymize_needs_the_password(self, client, logged_in_user, auth_headers):
+        missing = client.post(
             "/api/v1/compliance/anonymize",
             json={"session_id": logged_in_user["session_id"]},
             headers=auth_headers,
         )
-        # pwd-level session can't anonymize — needs MFA
-        assert resp.status_code == 403
+        assert missing.status_code == 400
+        wrong = client.post(
+            "/api/v1/compliance/anonymize",
+            json={"session_id": logged_in_user["session_id"], "password": "Wrong#Pass1"},
+            headers=auth_headers,
+        )
+        assert wrong.status_code == 401
+
+    def test_anonymize_with_the_password_erases_the_profile(
+        self, client, logged_in_user, auth_headers
+    ):
+        resp = client.post(
+            "/api/v1/compliance/anonymize",
+            json={
+                "session_id": logged_in_user["session_id"],
+                "password": logged_in_user["password"],
+            },
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200
+        assert resp.get_json()["success"] is True
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -1,121 +1,121 @@
 "use client";
 
-import { FormEvent, useMemo, useState, useEffect, Suspense } from "react";
-import { toast } from "sonner";
-import { useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/api-client";
-import { getCollector } from "@/lib/behavioral-collector";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { AuthButton, AuthInlineMessage, AuthInput } from "@/components/auth/AuthPrimitives";
 
-function ResetPasswordForm() {
+function problemWith(password: string): string | null {
+  if (password.length < 8) return "Use at least 8 characters.";
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&]/.test(password)) {
+    return "Include a lowercase letter, an uppercase letter, a digit and one of @ $ ! % * ? &.";
+  }
+  return null;
+}
+
+function ResetForm() {
   const params = useSearchParams();
   const token = useMemo(() => params.get("token") || "", [params]);
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  
-  
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
 
-  useEffect(() => {
-    const collector = getCollector();
-    collector.setContext("RESET_PASSWORD");
-    collector.start();
-    return () => collector.stop();
-  }, []);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    ;
-    ;
-
-    if (newPassword !== confirmPassword) {
-      toast.error("Passwords do not match.");
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const problem = problemWith(password) ?? (password !== again ? "The two passwords do not match." : null);
+    if (problem) {
+      setError(problem);
       return;
     }
-
-    if (newPassword.length < 8) {
-      toast.error("Password must be at least 8 characters.");
-      return;
-    }
-
-    // Client-side complexity hint (backend enforces via Pydantic validator)
-    const hasUpper = /[A-Z]/.test(newPassword);
-    const hasLower = /[a-z]/.test(newPassword);
-    const hasDigit = /\d/.test(newPassword);
-    const hasSpecial = /[@$!%*?&]/.test(newPassword);
-    if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
-      toast.error("Password must contain uppercase, lowercase, digit, and special character (@$!%*?&).");
-      return;
-    }
-
-    setIsLoading(true);
+    setBusy(true);
+    setError("");
     try {
-      await apiClient<{ success: boolean }>("/v1/auth/password-reset/confirm", {
+      await apiClient("/v1/auth/password-reset/confirm", {
         method: "POST",
-        body: JSON.stringify({ token, new_password: newPassword }),
+        body: JSON.stringify({ token, new_password: password }),
       });
-      toast.success("Password updated. You can sign in now.");
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Reset failed");
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The password could not be changed.");
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
   };
 
-  const passwordsMatch = confirmPassword.length === 0 || newPassword === confirmPassword;
+  if (!token) {
+    return (
+      <div className="space-y-6">
+        <AuthInlineMessage tone="error">This link is missing its token. Ask for a new reset email.</AuthInlineMessage>
+        <Link href="/forgot-password" className="type-link block text-center text-fg">
+          Ask for a new link
+        </Link>
+      </div>
+    );
+  }
+
+  if (done) {
+    return (
+      <div className="space-y-6">
+        <AuthInlineMessage tone="success">Your password is changed.</AuthInlineMessage>
+        <Link
+          href="/login"
+          className="keycap w-full bg-fg hover:bg-white text-black font-semibold h-11 rounded-md flex items-center justify-center"
+        >
+          Sign in
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      
-      
+    <form onSubmit={submit} className="space-y-5" noValidate>
+      {error && <AuthInlineMessage tone="error">{error}</AuthInlineMessage>}
       <div>
+        <label htmlFor="new-password" className="block text-sm font-semibold mb-2">
+          New password
+        </label>
         <AuthInput
+          id="new-password"
           type="password"
-          name="new_password"
           autoComplete="new-password"
-          placeholder="New password"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-describedby="rules"
           required
         />
-        <p className="text-[10px] text-white/40 mt-1.5 px-1">
-          Min 8 chars · uppercase · lowercase · digit · special (@$!%*?&amp;)
+        <p id="rules" className="mt-2 text-sm text-muted">
+          8 or more characters with upper and lower case, a digit and one of @ $ ! % * ? &amp;
         </p>
       </div>
       <div>
+        <label htmlFor="confirm-password" className="block text-sm font-semibold mb-2">
+          Type it again
+        </label>
         <AuthInput
+          id="confirm-password"
           type="password"
-          name="confirm_password"
           autoComplete="new-password"
-          placeholder="Confirm new password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
           required
         />
-        {!passwordsMatch && (
-          <p className="text-[10px] text-red-400 mt-1 px-1">Passwords do not match</p>
-        )}
       </div>
-      <AuthButton type="submit" disabled={isLoading || !token || !passwordsMatch}>
-        {isLoading ? "Updating..." : "Update password"}
+      <AuthButton type="submit" disabled={busy}>
+        {busy ? "Saving..." : "Change password"}
       </AuthButton>
-      <p className="text-center text-xs text-white/60">
-        Back to{" "}
-        <Link href="/login" className="text-white hover:text-white/70 transition-colors">
-          Sign in
-        </Link>
-      </p>
     </form>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <AuthShell title="Reset password" subtitle="Set a new password for your account.">
-      <Suspense fallback={<div className="text-white/60 text-xs text-center py-4">Loading...</div>}>
-        <ResetPasswordForm />
+    <AuthShell title="Choose a new password">
+      <Suspense fallback={<p className="text-sm text-muted">Loading...</p>}>
+        <ResetForm />
       </Suspense>
     </AuthShell>
   );
