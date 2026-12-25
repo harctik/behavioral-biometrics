@@ -1,7 +1,7 @@
 import { jwtVerify } from "jose";
 
 /** Pages that need a fully signed-in session. */
-export const PROTECTED_PREFIXES = ["/dashboard", "/admin", "/challenge"];
+export const PROTECTED_PREFIXES = ["/dashboard", "/admin"];
 
 export type TokenState =
   | { state: "valid"; aal: string }

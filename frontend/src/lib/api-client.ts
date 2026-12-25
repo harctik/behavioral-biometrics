@@ -7,7 +7,6 @@
  * - Retry-once pattern for seamless token renewal
  */
 
-let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
 
 /** Attempt to silently refresh the access token. */
@@ -30,9 +29,7 @@ async function silentRefresh(): Promise<boolean> {
 /** Get or share a single in-flight refresh attempt. */
 function getRefreshPromise(): Promise<boolean> {
   if (!refreshPromise) {
-    isRefreshing = true;
     refreshPromise = silentRefresh().finally(() => {
-      isRefreshing = false;
       refreshPromise = null;
     });
   }
