@@ -91,3 +91,6 @@ frontend/refactor_toasts.py
 
 # Studvisor diagrams (generated output)
 studvisor_diagrams/
+
+# Per-user models written at runtime
+models/[0-9]*/
