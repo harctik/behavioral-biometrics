@@ -50,6 +50,8 @@ services:
       - "5000:5000"
     env_file:
       - .env.docker
+    environment:
+      CELERY_ENABLED: "1"
     depends_on:
       db:
         condition: service_healthy

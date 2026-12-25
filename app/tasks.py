@@ -22,6 +22,15 @@ def make_celery(app_name=__name__):
 celery_app = make_celery()
 
 
+def celery_enabled() -> bool:
+    """True only where a worker is running to take tasks off the queue.
+
+    Queueing without a broker or worker leaves the request waiting on connection
+    retries, so deployments opt in with CELERY_ENABLED=1.
+    """
+    return os.environ.get("CELERY_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+
+
 @celery_app.task(name="process_telemetry_batch")
 def process_telemetry_batch(session_id, payload_data):
     """
