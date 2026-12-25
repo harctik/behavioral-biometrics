@@ -1,4 +1,7 @@
+import hashlib
 import logging
+import time
+import uuid
 
 from flask import current_app
 
@@ -6,6 +9,9 @@ from app.api.helpers import resolve_query
 from app.extensions import get_redis
 
 logger = logging.getLogger(__name__)
+
+# Spent sign-in challenges, used when Redis is not configured.
+_spent_challenges: dict = {}
 
 
 class AuthService:
@@ -154,7 +160,7 @@ class AuthService:
         s = URLSafeTimedSerializer(
             current_app.config["SECRET_KEY"], salt="login-challenge"
         )
-        token = s.dumps({"uid": user_id})
+        token = s.dumps({"uid": user_id, "n": uuid.uuid4().hex})
         return token
 
     @staticmethod
@@ -180,17 +186,23 @@ class AuthService:
             return None
         return None
 
-    # ── Behavioral Decision Engine ─────────────────────────────────────────
-
     @staticmethod
-    def evaluate_behavioral_decision(
-        match_score: float,
-        enrollment_phase: bool,
-        is_known_device: bool = False,
-    ) -> str:
-        """Always grant access. Behavioral data is collected for analytics
-        and dashboard display only — it never gates login."""
-        return "grant"
+    def consume_login_challenge(token: str) -> bool:
+        """Mark a challenge as used. Returns False if it was already used."""
+        key = "challenge_used:" + hashlib.sha256(token.encode()).hexdigest()
+        rc = get_redis()
+        if rc:
+            try:
+                return bool(rc.set(key, "1", nx=True, ex=300))
+            except Exception:
+                logger.warning("Redis unavailable while consuming a challenge")
+        now = time.monotonic()
+        for old in [k for k, expiry in _spent_challenges.items() if expiry < now]:
+            _spent_challenges.pop(old, None)
+        if key in _spent_challenges:
+            return False
+        _spent_challenges[key] = now + 300
+        return True
 
     # ── User Blocking ──────────────────────────────────────────────────────
 

@@ -117,6 +117,37 @@ def create_app(env: str = "development"):
     _redis_outage_start = [None]  # mutable container for closure
     _REDIS_GRACE_PERIOD_SECONDS = 60
 
+    # A "pending" token belongs to a sign-in that still owes an email code.
+    pending_paths = {
+        "/api/v1/auth/send-otp-email",
+        "/api/v1/auth/mfa/verify",
+        "/api/v1/auth/mfa-verify",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/me",
+    }
+
+    @jwt.token_verification_loader
+    def _verify_token_claims(jwt_header, jwt_data):
+        if jwt_data.get("aal") == "pending" and request.path not in pending_paths:
+            return False
+        session_id = jwt_data.get("session_id")
+        if not session_id:
+            return True
+        # An ended session ends its token, with or without Redis.
+        return app.extensions["db"].get_session(session_id) is not None
+
+    @jwt.token_verification_failed_loader
+    def _rejected_token(jwt_header, jwt_data):
+        if jwt_data.get("aal") == "pending" and request.path not in pending_paths:
+            return make_error_response(
+                "STEP_UP_REQUIRED",
+                "Enter the code sent to your email first.",
+                status=403,
+            )
+        return make_error_response(
+            "SESSION_ENDED", "Your session has ended. Sign in again.", status=401
+        )
+
     @jwt.token_in_blocklist_loader
     def _check_jwt_blocklist(jwt_header, jwt_payload):
         jti = jwt_payload.get("jti")

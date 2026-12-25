@@ -33,6 +33,7 @@ from app.schemas.auth_schemas import (
     ResetPasswordSchema,
     VerifyEmailSchema,
 )
+from app.services import typing_decision
 
 logger = logging.getLogger(__name__)
 
@@ -208,12 +209,23 @@ class Register(Resource):
         except Exception:
             logger.error("Failed to save typing prompt", exc_info=True)
 
+        # ── Typing profile used by the sign-in rhythm check ───────────────
+        typing_profile = None
+        try:
+            typing_profile = typing_decision.build_profile(
+                _enrollment_samples(request.get_json() or {})
+            )
+            if typing_profile["samples"]:
+                db.save_typing_profile(user_id, typing_profile)
+        except Exception:
+            logger.error("Failed to save typing profile", exc_info=True)
+
         import pyotp
 
         provisioning_uri = None
         if mfa_secret:
             provisioning_uri = pyotp.totp.TOTP(mfa_secret).provisioning_uri(
-                name=data.username, issuer_name="BehaviorAuth"
+                name=data.username, issuer_name="AetherAuth"
             )
 
         resp_data = {
@@ -222,6 +234,7 @@ class Register(Resource):
             "email": data.email,
             "enrollment": enrollment_result,
             "mfa_provisioning_uri": provisioning_uri,
+            "typing": _typing_state(typing_profile),
         }
 
         return {"data": resp_data}, 200
@@ -352,7 +365,6 @@ class Login(Resource):
 
         AuthService.reset_account_lockout(data.username)
 
-        # ── Behavioral blocking disabled — users are never hard-blocked ────
         # ── Generate challenge token ───────────────────────────────────────
         challenge_token = AuthService.create_login_challenge(user["user_id"])
 
@@ -360,8 +372,6 @@ class Login(Resource):
         typing_prompt = db.get_typing_prompt(user["user_id"])
         if not typing_prompt:
             # Assign a deterministic prompt based on user_id (no randomness)
-            import hashlib
-
             idx = int(
                 hashlib.md5(
                     str(user["user_id"]).encode(), usedforsecurity=False
@@ -371,35 +381,18 @@ class Login(Resource):
             typing_prompt = _FALLBACK_PROMPTS[idx]
             db.set_typing_prompt(user["user_id"], typing_prompt)
 
-        # ── Get enrollment status ──────────────────────────────────────────
-        enrollment_info = {
-            "sessions_completed": 0,
-            "sessions_required": 3,
-            "enrolled": False,
-        }
-        try:
-            from app.models.passive_enrollment import get_enrollment_manager
-
-            enrollment_mgr = get_enrollment_manager()
-            enrollment_info = enrollment_mgr.get_enrollment_status(user["user_id"])
-        except Exception:
-            pass
-
+        state = _typing_state(db.load_typing_profile(user["user_id"]))
         logger.info(
-            "Login Phase 1 passed for user %s — challenge issued (enrollment: %s)",
+            "Login Phase 1 passed for user %s (check active: %s)",
             data.username,
-            enrollment_info.get("enrollment_phase", "unknown"),
+            state["active"],
         )
 
         return {
             "data": {
                 "challenge_token": challenge_token,
                 "typing_prompt": typing_prompt,
-                "enrollment_phase": enrollment_info.get(
-                    "enrollment_phase", "collecting"
-                ),
-                "sessions_completed": enrollment_info.get("sessions_completed", 0),
-                "sessions_required": enrollment_info.get("sessions_required", 3),
+                "typing": state,
                 "username": data.username,
             }
         }, 200
@@ -407,29 +400,27 @@ class Login(Resource):
 
 @auth_ns.route("/login/verify")
 class LoginVerify(Resource):
-    @auth_ns.response(200, "Login successful", auth_success)
+    @auth_ns.response(200, "Signed in, or an email code is needed", auth_success)
+    @auth_ns.response(400, "Typed text does not match the phrase", auth_error)
     @auth_ns.response(401, "Challenge invalid or expired", auth_error)
-    @auth_ns.response(403, "Behavioral anomaly — access denied", auth_error)
+    @auth_ns.response(403, "Typing rhythm does not match", auth_error)
     @limiter.limit("10 per minute")
     def post(self):
-        """Phase 2: Verify behavioral biometrics from typing challenge.
+        """Phase 2: compare the typed phrase with the enrolled rhythm.
 
-        Compares the user's typing pattern against their enrolled profile
-        and makes a grant/step_up/block decision.
+        The decision is made here from the raw keystroke events. Nothing the
+        client computes is used. ``allow`` issues a normal session,
+        ``step_up`` issues a session that can only request and verify an email
+        code, and ``block`` issues nothing.
         """
         try:
             data = LoginVerifySchema(**request.get_json() or {})
         except ValidationError as e:
             return make_error_response("VALIDATION_ERROR", str(e), status=400)
 
-        # ── Validate challenge token ───────────────────────────────────────
         user_id = AuthService.validate_login_challenge(data.challenge_token)
         if user_id is None:
-            return make_error_response(
-                "CHALLENGE_EXPIRED",
-                "Challenge token expired or invalid. Please start login again.",
-                status=401,
-            )
+            return _challenge_expired()
 
         db = get_db()
         user = db.get_user_by_id(user_id)
@@ -444,190 +435,90 @@ class LoginVerify(Resource):
             or str(uuid.uuid4())
         )
 
-        # ── Extract behavioral features from typing data ───────────────────
-        behavioral_data = data.behavioral_data or {}
-        keystroke_events = behavioral_data.get("keystroke_events", [])
-        keystroke_profile = data.keystroke_profile or {}
+        events = (data.behavioral_data or {}).get("keystroke_events")
+        events = events if isinstance(events, list) else []
+        profile = db.load_typing_profile(user_id)
+        prompt = db.get_typing_prompt(user_id) or ""
+        text_ok = typing_decision.text_matches(data.typed_text, prompt)
 
-        # ── Get enrollment status ──────────────────────────────────────────
-        enrollment_phase = True
-        enrollment_status = None
-        match_score = 1.0  # Default for enrollment
-        enrollment_result = None
-        digraph_result = None
+        # A wrong phrase is a typing slip, not an attempt: keep the challenge.
+        if typing_decision.is_active(profile) and not text_ok:
+            return make_error_response(
+                "TEXT_MISMATCH",
+                "That does not match the phrase. Type it again.",
+                status=400,
+            )
 
-        try:
-            from app.models.passive_enrollment import get_enrollment_manager
+        if not AuthService.consume_login_challenge(data.challenge_token):
+            return _challenge_expired()
 
-            enrollment_mgr = get_enrollment_manager()
-            enrollment_status = enrollment_mgr.get_enrollment_status(user_id)
-            enrollment_phase = not enrollment_status.get("enrolled", False)
-
-            # Extract aggregate features
-            login_features = {}
-            if keystroke_events and len(keystroke_events) >= 2:
-                try:
-                    hold_times = [
-                        e.get("hold_time", 0)
-                        for e in keystroke_events
-                        if e.get("hold_time")
-                    ]
-                    flight_times = [
-                        e.get("flight_time", 0)
-                        for e in keystroke_events
-                        if e.get("flight_time")
-                    ]
-                    if hold_times:
-                        login_features["hold_time_mean"] = sum(hold_times) / len(
-                            hold_times
-                        )
-                        login_features["hold_time_std"] = (
-                            sum(
-                                (h - login_features["hold_time_mean"]) ** 2
-                                for h in hold_times
-                            )
-                            / len(hold_times)
-                        ) ** 0.5
-                    if flight_times:
-                        login_features["flight_time_mean"] = sum(flight_times) / len(
-                            flight_times
-                        )
-                        login_features["flight_time_std"] = (
-                            sum(
-                                (f - login_features["flight_time_mean"]) ** 2
-                                for f in flight_times
-                            )
-                            / len(flight_times)
-                        ) ** 0.5
-                except Exception:
-                    pass
-
-            # Ingest into aggregate profile
-            if login_features:
-                enrollment_result = enrollment_mgr.ingest_session_data(
-                    user_id=user_id,
-                    keystroke_features=login_features,
-                    source="login",
-                )
-
-            # ── Per-key/digraph Bayesian profile update ────────────────────
-            digraph_profile = None
-            if keystroke_profile and keystroke_profile.get("per_key_hold"):
-                digraph_profile = keystroke_profile
-            elif keystroke_events and len(keystroke_events) >= 3:
-                try:
-                    from app.models.digraph_profile import get_digraph_extractor
-
-                    extractor = get_digraph_extractor()
-                    digraph_profile = extractor.extract_profile(
-                        keystroke_events, source="login"
-                    )
-                except Exception:
-                    pass
-
-            if (
-                digraph_profile
-                and digraph_profile.get("meta", {}).get("unique_keys", 0) >= 2
-            ):
-                try:
-                    digraph_result = enrollment_mgr.ingest_digraph_profile(
-                        user_id=user_id,
-                        digraph_profile=digraph_profile,
-                        source="login",
-                    )
-                except Exception:
-                    logger.error(
-                        "Digraph profile update at login failed", exc_info=True
-                    )
-
-            # ── Compute combined match score ───────────────────────────────
-            if not enrollment_phase:
-                agg_score = (
-                    enrollment_result.get("match_score", 0.5)
-                    if enrollment_result
-                    else 0.5
-                )
-                dig_score = (
-                    digraph_result.get("match_score", 0.5) if digraph_result else 0.5
-                )
-
-                # Weighted: 60% digraph (more discriminative), 40% aggregate
-                if digraph_result and enrollment_result:
-                    match_score = 0.4 * agg_score + 0.6 * dig_score
-                elif digraph_result:
-                    match_score = dig_score
-                elif enrollment_result:
-                    match_score = agg_score
-                else:
-                    match_score = 0.5
-
-                logger.info(
-                    "Login Phase 2 for user %d: agg=%.3f dig=%.3f combined=%.3f",
-                    user_id,
-                    agg_score,
-                    dig_score,
-                    match_score,
-                )
-
-            # Refresh enrollment status after ingestion
-            enrollment_status = enrollment_mgr.get_enrollment_status(user_id)
-
-        except Exception:
-            logger.error("Behavioral verification failed", exc_info=True)
-
-        # ── Make decision ──────────────────────────────────────────────────
-        device_known = AuthService.is_known_device(db, user_id, device_id)
-        decision = AuthService.evaluate_behavioral_decision(
-            match_score=match_score,
-            enrollment_phase=enrollment_phase,
-            is_known_device=device_known,
-        )
-
+        verdict = typing_decision.decide(profile, events)
+        decision = verdict["decision"]
+        audit_meta = {
+            "ip": ip_address,
+            "device_id": device_id,
+            "decision": decision,
+            "reason": verdict["reason"],
+            "score": verdict["score"],
+        }
         logger.info(
-            "Login Phase 2 decision for user %d: decision=%s score=%.3f enrollment=%s device_known=%s",
+            "Login Phase 2 for user %d: decision=%s reason=%s score=%s",
             user_id,
             decision,
-            match_score,
-            enrollment_phase,
-            device_known,
+            verdict["reason"],
+            verdict["score"],
         )
 
-        # ── Note: Hard blocking is disabled — decision is always grant or step_up ──
+        if decision == "block":
+            db.log_audit_evidence(
+                action="login_blocked",
+                status="blocked",
+                user_id=user_id,
+                resource="/api/v1/auth/login/verify",
+                metadata=audit_meta,
+                retention_tag="security",
+            )
+            body, status = make_error_response(
+                "BEHAVIOR_BLOCKED",
+                "This typing rhythm does not match the account. You were not signed in.",
+                status=403,
+            )
+            body["error"]["details"] = verdict
+            return body, status
 
-        # ── Create session + JWT (for grant, step_up, and enroll) ──────────
+        device_known = AuthService.is_known_device(db, user_id, device_id)
         session_id = db.create_session(user_id, ip_address, user_agent)
-        if device_id:
-            with db.get_connection() as conn:
-                query = resolve_query(
-                    db,
-                    "UPDATE sessions SET device_id = :param WHERE session_id = :param",
-                )
-                conn.execute(query, (device_id, session_id))
-                conn.commit()
+        with db.get_connection() as conn:
+            query = resolve_query(
+                db,
+                "UPDATE sessions SET device_id = :param WHERE session_id = :param",
+            )
+            conn.execute(query, (device_id, session_id))
+            conn.commit()
 
         mfa_required = decision == "step_up"
-
         access_token = create_access_token(
             identity=str(user_id),
-            additional_claims={"session_id": session_id, "aal": "pwd"},
+            additional_claims={
+                "session_id": session_id,
+                "aal": "pending" if mfa_required else "pwd",
+            },
             expires_delta=current_app.config["JWT_ACCESS_TOKEN_EXPIRES"],
         )
 
+        # Only an accepted attempt teaches the profile.
+        if not mfa_required and text_ok:
+            db.save_typing_profile(user_id, typing_decision.add_sample(profile, events))
+
         db.log_audit_evidence(
-            action="login_success",
-            status="ok",
+            action="step_up_required" if mfa_required else "login_success",
+            status="flagged" if mfa_required else "ok",
             user_id=user_id,
             session_id=session_id,
             resource="/api/v1/auth/login/verify",
-            metadata={
-                "ip": ip_address,
-                "device_id": device_id,
-                "decision": decision,
-                "match_score": round(match_score, 4),
-            },
+            metadata=audit_meta,
             retention_tag="security",
         )
-
         if not device_known:
             db.log_audit_evidence(
                 action="new_device_login",
@@ -639,25 +530,21 @@ class LoginVerify(Resource):
                 retention_tag="security",
             )
 
-        logger.info(
-            "User %d logged in via Phase 2: decision=%s session=%s",
-            user_id,
-            decision,
-            session_id,
+        resp = make_response(
+            jsonify(
+                {
+                    "data": {
+                        "access_token": access_token,
+                        "session_id": session_id,
+                        "mfa_required": mfa_required,
+                        "decision": decision,
+                        "verification": verdict,
+                        "device_new": not device_known,
+                    }
+                }
+            ),
+            200,
         )
-
-        resp_data = {
-            "data": {
-                "access_token": access_token,
-                "session_id": session_id,
-                "mfa_required": mfa_required,
-                "decision": decision,
-                "match_score": round(match_score, 4),
-                "device_new": not device_known,
-                "enrollment": enrollment_status,
-            }
-        }
-        resp = make_response(jsonify(resp_data), 200)
         set_access_cookies(resp, access_token)
         resp.set_cookie(
             "session_id",
@@ -668,6 +555,33 @@ class LoginVerify(Resource):
             max_age=int(current_app.config["JWT_ACCESS_TOKEN_EXPIRES"].total_seconds()),
         )
         return resp
+
+
+def _challenge_expired():
+    return make_error_response(
+        "CHALLENGE_EXPIRED",
+        "This sign-in attempt has expired. Enter your password again.",
+        status=401,
+    )
+
+
+def _enrollment_samples(payload) -> list:
+    """Keystroke event lists sent at registration, one per typed sample."""
+    samples = payload.get("enrollment_samples")
+    if isinstance(samples, list) and samples:
+        return [sample for sample in samples[:5] if isinstance(sample, list)]
+    seed = payload.get("enrollment_seed") or {}
+    events = seed.get("keystroke_events") if isinstance(seed, dict) else None
+    return [events] if isinstance(events, list) else []
+
+
+def _typing_state(profile) -> dict:
+    summary = typing_decision.summarise(profile)
+    return {
+        "samples": summary["samples"],
+        "samples_required": summary["samples_required"],
+        "active": summary["active"],
+    }
 
 
 def _score_recovery_sample(extractor, stored, behavioral_data) -> float:
@@ -902,7 +816,7 @@ class VerifyEmail(Resource):
             import pyotp
 
             provisioning_uri = pyotp.totp.TOTP(mfa_secret).provisioning_uri(
-                name=user.get("username", "User"), issuer_name="BehaviorAuth"
+                name=user.get("username", "User"), issuer_name="AetherAuth"
             )
 
         db.log_audit_evidence(
@@ -1074,14 +988,14 @@ class SendOtpEmail(Resource):
         email_sent = False
         try:
             if mail_service and not is_console_mode:
-                subject = "Your Login OTP — BehaviorAuth"
+                subject = "Your AetherAuth sign-in code"
                 body_text = (
                     f"Hello {username},\n\n"
                     f"Your one-time authentication code is:\n\n"
                     f"    {otp_code}\n\n"
                     f"This code expires in {OTP_TTL_SECONDS} seconds.\n\n"
                     f"If you did not request this, please secure your account immediately.\n\n"
-                    f"— BehaviorAuth Security Team"
+                    f"AetherAuth"
                 )
                 body_html = (
                     f"<h2>Your Login OTP</h2>"
@@ -1093,7 +1007,7 @@ class SendOtpEmail(Resource):
                     f"display:inline-block'>{otp_code}</span></div>"
                     f"<p><small>This code expires in {OTP_TTL_SECONDS} seconds.</small></p>"
                     f"<p>If you did not request this, please secure your account immediately.</p>"
-                    f"<hr><p style='color:#888;font-size:12px'>BehaviorAuth Security Team</p>"
+                    f"<hr><p style='color:#888;font-size:12px'>AetherAuth</p>"
                 )
                 email_sent = mail_service.send(email, subject, body_text, body_html)
                 if not email_sent:
@@ -1116,9 +1030,12 @@ class SendOtpEmail(Resource):
         if is_console_mode and is_local_request(request.remote_addr, request.headers):
             response["otp_code"] = otp_code
             response["dev_mode"] = True
-            response[
-                "message"
-            ] = "OTP generated (dev mode — no email service configured)"
+        elif not email_sent:
+            return make_error_response(
+                "EMAIL_UNAVAILABLE",
+                "The code could not be emailed. Try again later.",
+                status=503,
+            )
 
         return response, 200
 
@@ -1236,7 +1153,7 @@ class Logout(Resource):
     def post(self):
         """Terminate the active session, blocklist the JWT, and clear cached state."""
         data = request.get_json(silent=True) or {}
-        session_id = data.get("session_id") or request.cookies.get("session_id")
+        session_id = data.get("session_id") or get_jwt().get("session_id")
         user_id = int(get_jwt_identity())
         if session_id and deny_foreign_session(session_id):
             # Still revoke this token below, but leave the other session alone.
@@ -1302,8 +1219,8 @@ class AuthMe(Resource):
         if not user:
             return {"error": "User not found"}, 404
 
-        # Get active session
-        session_id = request.cookies.get("session_id", "")
+        claims = get_jwt()
+        session_id = claims.get("session_id", "")
 
         return {
             "user_id": user.get("user_id"),
@@ -1311,6 +1228,7 @@ class AuthMe(Resource):
             "email": user.get("email", ""),
             "role": user.get("role", "user"),
             "session_id": session_id,
+            "aal": claims.get("aal", "pwd"),
         }, 200
 
 

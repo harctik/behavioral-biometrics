@@ -46,7 +46,7 @@ class PasswordChangeSchema(BaseModel):
             raise ValueError("Password must contain an uppercase letter")
         if not re.search(r"\d", v):
             raise ValueError("Password must contain a digit")
-        if not re.search(r"[@$!%*?&]", v):
+        if not re.search(r"[^A-Za-z0-9]", v):
             raise ValueError("Password must contain a special character")
         return v
 

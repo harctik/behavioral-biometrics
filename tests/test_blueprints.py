@@ -354,11 +354,12 @@ class TestAuthNamespace:
             "/api/v1/auth/logout", json={"session_id": sid}, headers=auth_headers
         )
         assert resp.status_code == 200
-        # Session should no longer be active
+        # The token belonged to that session, so it stops working with it
         check = client.get(
             f"/api/v1/session/status?session_id={sid}", headers=auth_headers
         )
-        assert check.get_json()["session_active"] is False
+        assert check.status_code == 401
+        assert check.get_json()["error"]["code"] == "SESSION_ENDED"
 
     @freeze_time("2023-01-01 17:30:00")
     def test_mfa_full_flow(self, client, registered_user):
