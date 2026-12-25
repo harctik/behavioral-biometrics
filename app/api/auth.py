@@ -1232,6 +1232,23 @@ class AuthMe(Resource):
         }, 200
 
 
+@auth_ns.route("/typing")
+class TypingProfile(Resource):
+    @jwt_required()
+    @limiter.limit("60 per minute")
+    def get(self):
+        """The enrolled typing profile and the latest sign-in checks."""
+        user_id = int(get_jwt_identity())
+        db = get_db()
+        profile = db.load_typing_profile(user_id)
+        return {
+            "data": {
+                "profile": typing_decision.summarise(profile),
+                "checks": db.get_sign_in_checks(user_id, limit=10),
+            }
+        }, 200
+
+
 @auth_ns.route("/mfa-verify")
 class MFAVerifyAlias(Resource):
     """Alias for /mfa/verify — frontend calls this path with a dash."""

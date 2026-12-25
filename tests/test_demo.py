@@ -87,3 +87,12 @@ def test_check_rejects_wrong_text_and_bad_tokens(client):
     assert forged.status_code == 401
     missing = client.post("/api/v1/demo/check", json={})
     assert missing.status_code == 400
+
+
+def test_typing_summary_needs_sign_in_and_returns_profile(client, auth_headers):
+    assert client.application.test_client().get("/api/v1/auth/typing").status_code == 401
+    res = client.get("/api/v1/auth/typing", headers=auth_headers)
+    assert res.status_code == 200
+    data = res.get_json()["data"]
+    assert data["profile"]["samples_required"] == 3
+    assert isinstance(data["checks"], list)
