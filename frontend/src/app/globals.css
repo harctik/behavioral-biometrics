@@ -13,6 +13,9 @@
   --fg: #f4f4f2;
   --fg-muted: #9a9a96;
 
+  /* The one chromatic accent: the key that was just pressed. */
+  --press: #f2a23a;
+
   --accent-primary: #f4f4f2;
   --accent-secondary: #bdbdb8;
   --accent-success: #5fc08a;
@@ -40,6 +43,7 @@
   --color-surface: var(--bg-surface);
   --color-surface-2: var(--bg-surface-elevated);
   --color-border: var(--border);
+  --color-press: var(--press);
   --color-accent-primary: var(--accent-primary);
   --color-accent-secondary: var(--accent-secondary);
   --color-accent-success: var(--accent-success);
@@ -508,3 +512,68 @@ a[href]:active {
 @media print {
   [data-reveal] > * { opacity: 1 !important; }
 }
+
+
+/* Rhythm tape
+   One column per key: the light bar is the pause before it, the
+   white bar is how long it was held. Heights are drawn from
+   measured milliseconds only. */
+.tape {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: var(--tape-h, 96px);
+  border-bottom: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.tape-col {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 14px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+}
+
+.tape-gap,
+.tape-hold {
+  flex: 1 1 0;
+  min-width: 1px;
+  border-radius: 1px 1px 0 0;
+  transform-origin: bottom;
+}
+
+.tape-gap { background: #4a4a47; }
+.tape-hold { background: var(--fg); }
+.tape-hold.is-missing { background: transparent; outline: 1px dashed #4a4a47; outline-offset: -1px; }
+.tape-ref .tape-hold { background: #8a8a86; }
+.tape-ref .tape-gap { background: #333331; }
+
+@keyframes tape-strike {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes press-fade {
+  from { background: var(--press); }
+  to { background: var(--fg); }
+}
+
+.tape-col.is-new .tape-hold,
+.tape-col.is-new .tape-gap {
+  animation: tape-strike 0.16s var(--strike) both;
+}
+
+.tape-col.is-latest .tape-hold {
+  animation: tape-strike 0.16s var(--strike) both, press-fade 0.9s ease-out 0.12s both;
+}
+
+/* Page to page: the old page leaves with a short lift, the new one is struck in. */
+@keyframes route-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes route-in { from { opacity: 0; transform: translateY(6px); } }
+
+.page-in { animation: route-in 0.26s var(--strike) both; }
+.page-out { animation: route-out 0.14s ease-in both; }
