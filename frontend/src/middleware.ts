@@ -1,67 +1,46 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
-import { jwtVerify } from 'jose';
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { decide, isProtectedPath, verifyLocally, verifyWithApi, type TokenState } from "@/lib/session-gate";
 
-const protectedRoutes = ['/dashboard', '/admin', '/calibration', '/challenge', '/compliance', '/explainability', '/architecture', '/demo'];
+const SESSION_COOKIES = ["access_token_cookie", "session_id", "pending_mfa", "username", "csrf_access_token"];
 
-/**
- * Verify JWT signature using jose (Edge-runtime compatible).
- * Returns true only if the token is cryptographically valid.
- */
-async function isValidJwt(token: string): Promise<boolean> {
-  const secret = process.env.JWT_SECRET_KEY;
-  if (!secret) {
-    // No secret configured — cannot verify; fail closed
-    return false;
-  }
-  try {
-    const encodedSecret = new TextEncoder().encode(secret);
-    await jwtVerify(token, encodedSecret);
-    return true;
-  } catch {
-    // Signature invalid, expired, or malformed
-    return false;
-  }
+async function tokenState(request: NextRequest): Promise<TokenState | null> {
+  const token = request.cookies.get("access_token_cookie")?.value;
+  if (!token) return null;
+  const local = await verifyLocally(token, process.env.JWT_SECRET_KEY);
+  if (local) return local;
+  const apiBase = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5000";
+  return verifyWithApi(token, apiBase.replace(/\/$/, ""));
 }
 
 export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  
-  // Protect frontend routes centrally
-  if (protectedRoutes.some(route => pathname.startsWith(route))) {
-    // Check for session cookie — set by the login-verify proxy after successful auth
-    const hasSession = request.cookies.has('session_id');
-    const hasAccessToken = request.cookies.has('access_token_cookie');
-    const isAuthenticated = hasSession || hasAccessToken;
 
-    if (!isAuthenticated && !pathname.startsWith('/login')) {
-      const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+  const needsGate = isProtectedPath(pathname) || pathname === "/otp" || pathname.startsWith("/otp/");
+  if (needsGate) {
+    const token = await tokenState(request);
+    const verdict = decide(pathname, token, request.cookies.has("pending_mfa"));
+    if (verdict.action === "redirect") {
+      const url = new URL(verdict.to, request.url);
+      if (verdict.to === "/login" && isProtectedPath(pathname)) url.searchParams.set("redirect", pathname);
+      const response = NextResponse.redirect(url);
+      if (verdict.clear) for (const name of SESSION_COOKIES) response.cookies.delete(name);
+      return response;
     }
   }
 
-  // Pre-auth route: OTP requires short-lived pending_mfa flag
-  if (pathname.startsWith('/otp')) {
-    const hasPendingMfa = request.cookies.has('pending_mfa');
-    if (!hasPendingMfa) {
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-  }
-
-  // Intercept API calls to forward the access token as Bearer
-  if (pathname.startsWith('/api/') && !pathname.startsWith('/api/auth/')) {
-    const accessToken = request.cookies.get('access_token_cookie')?.value;
+  // Pages under /api other than the sign-in proxies get the token as a Bearer header.
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/") && !pathname.startsWith("/api/demo/")) {
     const requestHeaders = new Headers(request.headers);
-    if (accessToken) {
-      requestHeaders.set('Authorization', `Bearer ${accessToken}`);
-    }
+    requestHeaders.delete("authorization");
+    const accessToken = request.cookies.get("access_token_cookie")?.value;
+    if (accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`);
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
-  
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"],
 };
