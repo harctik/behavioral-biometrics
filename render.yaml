@@ -10,7 +10,7 @@ services:
       - key: FLASK_ENV
         value: "production"
       - key: SQLALCHEMY_DATABASE_URI
-        sync: false  # Set in Render dashboard (Supabase PostgreSQL URI)
+        sync: false  # PostgreSQL URI. The app refuses to start in production without one.
       - key: JWT_SECRET_KEY
         sync: false  # Set in Render dashboard
       - key: SECRET_KEY
@@ -24,11 +24,9 @@ services:
       - key: CORS_ORIGINS
         value: "https://aetherauth.vercel.app"
       - key: RATELIMIT_STORAGE_URI
-        value: "memory://"
+        value: "memory://"  # Per worker. Point this at REDIS_URL for a shared limit.
       - key: REDIS_URL
-        value: ""
-      - key: DATABASE_PATH
-        value: ""
+        sync: false  # Optional but recommended: shared challenge and rate-limit state across workers
       - key: MAIL_BACKEND
         value: "resend"
       - key: RESEND_API_KEY

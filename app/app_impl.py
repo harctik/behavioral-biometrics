@@ -220,7 +220,7 @@ def create_app(env: str = "development"):
         version="1.0",
         title="Behavior-Based Authentication API",
         description="API for continuous authentication and behavioral biometrics",
-        doc="/api/v1/",
+        doc=False if env == "production" else "/api/v1/",
         prefix="/api/v1",
         default="Authentication",
         default_label="Authentication endpoints",
@@ -234,6 +234,7 @@ def create_app(env: str = "development"):
         beneficiaries_ns,
         cards_ns,
         compliance_ns,
+        demo_ns,
         health_ns,
         investments_ns,
         ml_ns,
@@ -251,6 +252,7 @@ def create_app(env: str = "development"):
     api.add_namespace(admin_ns, path="/admin")
     api.add_namespace(compliance_ns, path="/compliance")
     api.add_namespace(banking_ns, path="/banking")
+    api.add_namespace(demo_ns, path="/demo")
     api.add_namespace(health_ns, path="/health")
     api.add_namespace(webhooks_ns, path="/webhooks")
     api.add_namespace(user_ns, path="/user")
@@ -428,6 +430,8 @@ def create_app(env: str = "development"):
             "/api/v1/auth/resend-verification",
             "/api/v1/auth/account-recovery/verify",
             "/api/v1/webhooks/cbs/callback",
+            "/api/v1/demo/enrol",
+            "/api/v1/demo/check",
         }
         logger.debug(
             "CSRF check: path=%s, exempt=%s",
@@ -455,13 +459,13 @@ def create_app(env: str = "development"):
         return None
 
     # ── Database & Redis ────────────────────────────────────────────────────
-    if env == "production" and (
-        not settings.SQLALCHEMY_DATABASE_URI
-        or not settings.SQLALCHEMY_DATABASE_URI.startswith("postgresql")
+    is_production = env == "production"
+    if is_production and not (settings.SQLALCHEMY_DATABASE_URI or "").startswith(
+        ("postgresql", "postgres")
     ):
-        logger.warning(
-            "SQLALCHEMY_DATABASE_URI must be a PostgreSQL connection string for production. "
-            "Falling back to SQLite which is NOT recommended for production."
+        raise RuntimeError(
+            "SQLALCHEMY_DATABASE_URI must be a PostgreSQL connection string "
+            "when FLASK_ENV=production."
         )
 
     db_uri = (app.config.get("SQLALCHEMY_DATABASE_URI") or "").strip()
@@ -501,9 +505,11 @@ def create_app(env: str = "development"):
                     _max_retries,
                     pg_err,
                 )
-                logger.warning(
-                    "Falling back to SQLite. This is NOT recommended for production."
-                )
+                if is_production:
+                    raise RuntimeError(
+                        "Could not connect to the production database."
+                    ) from pg_err
+                logger.warning("Falling back to SQLite for local development.")
                 fallback_uri = "sqlite:///database/auth_system.db"
                 app.config["SQLALCHEMY_DATABASE_URI"] = fallback_uri
                 db = get_engine(fallback_uri)
