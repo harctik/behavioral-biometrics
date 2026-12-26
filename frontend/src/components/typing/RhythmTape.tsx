@@ -37,7 +37,7 @@ export function RhythmTape({
 }) {
   const last = keys.length - 1;
   return (
-    <figure className="m-0">
+    <figure>
       <figcaption className="flex items-baseline justify-between text-xs text-muted mb-2">
         <span className="font-medium text-fg">{label}</span>
         {describe && <span className="tabular-nums">{describe}</span>}

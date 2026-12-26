@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     "/api/v1/auth/login/verify",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "User-Agent": request.headers.get("user-agent") ?? "" },
       body: JSON.stringify({ challenge_token, typed_text, behavioral_data, keystroke_profile }),
     },
     "Verification failed."

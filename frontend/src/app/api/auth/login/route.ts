@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   const result = await backendFetch<ChallengeBody>(
     "/api/v1/auth/login",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": request.headers.get("user-agent") ?? "" }, body: JSON.stringify(payload) },
     "Sign in failed."
   );
   if (!result.ok) {
