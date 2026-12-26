@@ -34,17 +34,17 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen flex flex-col bg-bg text-fg">
       <header className="border-b border-border">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
           <Link href="/" aria-label="AetherAuth home">
             <Wordmark />
           </Link>
-          <nav aria-label="Main" className="flex items-center gap-5">
+          <nav aria-label="Main" className="flex items-center gap-3 sm:gap-5">
             <Link href="/login" className="type-link text-sm text-slate-300 hover:text-fg h-11 inline-flex items-center">
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="keycap text-sm font-semibold bg-fg text-black hover:bg-white px-4 h-11 inline-flex items-center rounded-md transition-colors"
+              className="keycap text-sm font-semibold bg-fg text-black hover:bg-white px-3 sm:px-4 h-11 inline-flex items-center rounded-md transition-colors"
             >
               Create account
             </Link>

@@ -8,7 +8,7 @@ export function AuthInput(props: React.ComponentProps<"input">) {
   return (
     <input
       className={cn(
-        "w-full h-11 rounded-md border border-slate-700 px-3.5 text-sm text-fg placeholder:text-slate-600",
+        "w-full h-11 rounded-md border border-slate-700 px-3.5 text-sm text-fg placeholder:text-[#8a8a86]",
         "focus:border-fg transition-colors",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         className

@@ -27,6 +27,7 @@ export function RhythmTape({
   height = 96,
   emptyText = "Nothing typed yet",
   describe,
+  only,
 }: {
   keys: Array<TapeKey | Stroke>;
   label: string;
@@ -34,6 +35,8 @@ export function RhythmTape({
   height?: number;
   emptyText?: string;
   describe?: string;
+  /** Draw a single measure, for tapes that hold only holds or only pauses. */
+  only?: "hold" | "gap";
 }) {
   const last = keys.length - 1;
   return (
@@ -43,7 +46,7 @@ export function RhythmTape({
         {describe && <span className="tabular-nums">{describe}</span>}
       </figcaption>
       <div
-        className={`tape ${reference ? "tape-ref" : ""}`}
+        className={`tape ${reference ? "tape-ref" : ""} ${only ? `tape-only tape-only-${only}` : ""}`}
         style={{ ["--tape-h" as string]: `${height}px` }}
         role="img"
         aria-label={
@@ -63,11 +66,15 @@ export function RhythmTape({
               k.gap === null ? "none" : `${Math.round(k.gap)} ms`
             }`}
           >
-            <span className="tape-gap" style={{ height: `${k.gap === null ? 0 : pct(k.gap, GAP_MAX)}%` }} />
-            <span
-              className={`tape-hold ${k.hold === null ? "is-missing" : ""}`}
-              style={{ height: `${k.hold === null ? 14 : pct(k.hold, HOLD_MAX)}%` }}
-            />
+            {only !== "hold" && (
+              <span className="tape-gap" style={{ height: `${k.gap === null ? 0 : pct(k.gap, GAP_MAX)}%` }} />
+            )}
+            {only !== "gap" && (
+              <span
+                className={`tape-hold ${k.hold === null ? "is-missing" : ""}`}
+                style={{ height: `${k.hold === null ? 14 : pct(k.hold, HOLD_MAX)}%` }}
+              />
+            )}
           </div>
         ))}
       </div>

@@ -538,6 +538,10 @@ a[href]:active {
   gap: 1px;
 }
 
+.tape-only { gap: 4px; }
+.tape-only .tape-col { max-width: 22px; }
+.tape-only-gap .tape-gap { background: #8a8a86; }
+
 .tape-gap,
 .tape-hold {
   flex: 1 1 0;

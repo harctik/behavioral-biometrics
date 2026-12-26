@@ -133,12 +133,14 @@ export default function RhythmPage() {
                 <RhythmTape
                   keys={profile.holds.map((r) => ({ key: r.name, hold: r.mean, gap: null }))}
                   label="Time each key is held"
+                  only="hold"
                   describe="milliseconds, keys you use most"
                   reference
                 />
                 <RhythmTape
                   keys={profile.gaps.map((r) => ({ key: r.name, hold: null, gap: r.mean }))}
                   label="Pause between pairs of keys"
+                  only="gap"
                   describe="milliseconds, pairs you use most"
                   reference
                 />

@@ -10,7 +10,7 @@ export function Mark({ className = "h-6 w-auto" }: { className?: string }) {
 /** Mark plus wordmark, used in headers. */
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2.5 text-fg ${className}`}>
+    <span className={`inline-flex items-center gap-2.5 min-h-11 text-fg ${className}`}>
       <Mark className="h-5 w-auto" />
       <span className="text-[17px] font-semibold tracking-tight">AetherAuth</span>
     </span>

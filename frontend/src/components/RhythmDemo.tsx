@@ -43,7 +43,7 @@ export function RhythmDemo() {
         onKeyDown={typing.handlers.onKeyDown}
         onKeyUp={typing.handlers.onKeyUp}
         onInput={typing.handlers.onInput}
-        className="mt-3 w-full h-12 rounded-md px-3.5 text-base placeholder:text-slate-600"
+        className="mt-3 w-full h-12 rounded-md px-3.5 text-base placeholder:text-[#8a8a86]"
       />
 
       <div className="mt-6">

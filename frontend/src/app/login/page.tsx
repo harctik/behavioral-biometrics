@@ -181,7 +181,7 @@ function LoginFlow() {
                 <label htmlFor="password" className="text-sm font-medium">
                   Password
                 </label>
-                <Link href="/forgot-password" className="type-link text-sm text-muted hover:text-fg">
+                <Link href="/forgot-password" className="type-link text-sm text-muted hover:text-fg inline-flex items-center min-h-11 -my-3">
                   Forgot password
                 </Link>
               </div>
@@ -249,7 +249,7 @@ function LoginFlow() {
                 type="button"
                 onClick={startOver}
                 disabled={busy}
-                className="h-11 px-4 rounded-md border border-slate-700 text-sm text-muted hover:text-fg hover:border-fg transition-colors"
+                className="h-11 px-4 shrink-0 whitespace-nowrap rounded-md border border-slate-700 text-sm text-muted hover:text-fg hover:border-fg transition-colors"
               >
                 Start over
               </button>
