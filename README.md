@@ -2,93 +2,78 @@
 
 # AetherAuth
 
-AetherAuth is a demonstration banking application for experimenting with behavioural biometrics: typing rhythm, pointer movement and interaction timing. It has a Flask API and a Next.js web interface.
+AetherAuth is a demonstration of signing in by typing rhythm. After the password, you type a short phrase. The server compares how long you held each key and the pauses between keys with the rhythm you enrolled, then lets you in, asks for a one-time code, or declines.
 
-It is not a banking system. Accounts, balances and bank integrations are simulated, the live risk scoring has not been validated, and nothing here has been audited against a security or regulatory standard. Read [Known limits](#known-limits) before using any part of it for something that matters.
+It is a demonstration, not a security product. The scoring has not been validated against real attackers, nothing here has been audited, and it should only be used with test data. Read [Known limits](#known-limits) first.
+
+| Home | Live demo |
+|---|---|
+| ![Home page](docs/screenshots/landing.png) | ![Demo after retyping the phrase](docs/screenshots/demo.png) |
+
+| Typing step | Your rhythm |
+|---|---|
+| ![Typing step after the password](docs/screenshots/sign-in.png) | ![Stored rhythm and recent checks](docs/screenshots/your-rhythm.png) |
+
+The captures come from a local run with a throwaway database. The typing was produced by a script at a steady pace, which is why the match reads 1.00. A person typing the phrase twice scores lower.
 
 ## What it does
 
-**Sign-in.** A password step is followed by a typing step. The server compares the typing sample with the stored profile and records a match score, but that score does not block sign-in: the behavioural decision at this point always grants access.
-
-**Session monitoring.** The web interface sends keystroke, pointer and interaction events to the API, about every ten seconds in normal operation. The server turns them into a session risk score using a weighted sum of 12 signals from separate scoring modules, many of them rules and heuristics. If one of these modules fails, the request carries on with a default value. The interface can send a user back to the typing step when risk is high.
-
-**Transfer checks.** A transfer assessment combines the session's behaviour with a velocity limit, a daily limit, a time-of-day rule, payment-rail multipliers (UPI, IMPS, NEFT, RTGS) and the user's transaction history. It returns a decision and writes an audit record. It does not move money.
-
-**Other parts.** TOTP and one-time-code endpoints, a dashboard, transfer, card and investment screens, administrator endpoints, and a hash-chained audit table. API documentation is served by the backend at `/api/v1/`.
-
-## Screenshots
-
-Captured from a local run with a throwaway database. The test account's name was replaced with "Test user" and the Next.js development indicator was hidden. The figures and people shown are placeholder or simulated data.
-
-| Sign-in | Typing step |
-|---|---|
-| ![Sign-in page](docs/screenshots/login.png) | ![Typing step after the password](docs/screenshots/challenge.png) |
-
-| Dashboard | Transfers |
-|---|---|
-| ![Account dashboard](docs/screenshots/dashboard.png) | ![Transfers page](docs/screenshots/transfers.png) |
+- **Enrol.** Sign-up asks for the phrase three times and stores only timings: hold time per key and pause per pair of keys. The text is checked for typos and discarded.
+- **Sign in.** Password first, then the phrase. The server decides: a match of 0.70 or higher signs in, below 0.35 is declined, and anything between asks for a code sent by email. Until an account has three enrolled samples the check cannot decline anyone. Each successful sign-in adds a sample.
+- **Live demo.** `/demo` runs the same enrolment and check with no account. The server keeps no state for it.
+- **Your rhythm.** The signed-in page shows the enrolled rhythm as two bar tapes and the last few decisions.
+- **Account.** Change email or password, export your data, delete your account.
+- **Administrator page.** Counts of users, sign-ins and decisions, a role editor, and recent sessions. Only for accounts with the admin role.
 
 ## What is real and what is simulated
 
 | Area | Status |
 |---|---|
-| Password accounts, JWT cookies, CSRF protection, login lockout | Implemented, with gaps. See [Known limits](#known-limits). |
-| Collection of keystroke and pointer events | Implemented. |
-| Behavioural check at sign-in | Scored and logged. Not enforced. |
-| Session risk score | Computed from heuristics and scoring modules. Not validated. Where raw data is converted into features, some inputs are filled with fixed "human-like" defaults. |
-| Bayesian fusion | The function exists, but no API route calls it. |
-| Account balance and statements | Simulated. They start from mock figures, including a made-up salary entry. |
-| Core banking (CBS) | Mock adapters and an in-memory ledger. The adapters report themselves as connected with a fixed latency. No bank is contacted. |
-| NPCI risk and mule-account detection | Simulated. |
-| Cards and investments | Mock data and simulated actions, including mock CVVs. |
-| Transfer history | When there are fewer than 10 real entries, the API adds 12 invented ones. |
-| Dashboard activity, beneficiaries, notifications | Parts of the interface show seeded or hard-coded demo content. The transfers page also has fixed fallback scores and a fixed success message. |
-| Beneficiary cooling-off | Shown as a label. The transfer assessment does not check it. |
-| Compliance reports | The statuses and scores are fixed values written in `app/compliance/__init__.py`. They are not the result of any check. The CERT-In function returns a draft and sends nothing. |
-| Consent records | The consent check is not applied by the application's data collection. |
-| Data erasure | Partial. Anonymising a user renames and deactivates the account and clears raw behavioural payloads. It keeps derived features and does not touch the keystroke event table. |
-| Audit table | Each record is chained to the previous one with SHA-256. This can reveal some edits, but the table is not immutable or tamper-proof. |
-| Encryption at rest | Behavioural features are Fernet-encrypted only when `BACKUP_FERNET` is set in the environment. Keystroke and pointer event tables are not encrypted; the keystroke table records the kind of key pressed (letter, digit and so on), not the character. Production refuses to start without `BACKUP_FERNET`. Key rotation is a manual script that re-encrypts backup codes only. |
-| Transport security | The application does not terminate TLS. That is left to whatever hosts it. |
+| Password accounts, JWT cookie sessions, lockout, two-layer CSRF | Implemented. |
+| Typing check at sign-in | Implemented and enforced on the server. The thresholds (0.70 and 0.35) are fixed choices, not tuned on data. |
+| Keystroke capture | Hold time and key-to-key pause. On many phone keyboards key-release events are missing, so there the server scores pauses only, which is a weaker signal. Not yet checked on real devices. |
+| One-time code | Implemented. Needs a mail service; without one the hosted demo cannot send codes. |
+| Password reset and email verification | Implemented. Reset needs a mail service. |
+| Data export and erasure | Export returns the user's own records. Erasure anonymises the account and clears stored typing data. |
+| Audit table | Each record is chained to the previous one with SHA-256. This can reveal some edits; it is not tamper-proof. |
+| Legacy API routes (transfers, cards, investments, beneficiaries, notifications, session risk) | Still in the API and covered by tests, but the web interface does not use them. They work on mock or simulated data and no bank is contacted. |
+| Compliance report endpoints | Return fixed values, not the result of any check. |
 
-## Architecture and layout
+## Architecture
 
 ```text
-Browser  ->  Next.js (frontend/)  ->  Flask API (app/)  ->  SQLite or PostgreSQL
-             pages, event collector   routes, services,     Redis (optional)
-                                      scoring modules
+Browser  ->  Next.js (frontend/)  ->  Flask API (app/)  ->  PostgreSQL (SQLite locally)
+             pages, proxy routes,      routes, services,    Redis (optional locally)
+             session middleware        typing decision
 ```
+
+The browser only talks to the web app. It proxies `/api/v1/*` and its own `/api/auth/*` handlers to the API, so cookies stay on one origin and the content security policy only needs `'self'`.
 
 ```text
 app/
-  api/              Flask-RESTX routes, 15 namespaces
-  services/         authentication, transaction assessment, mock CBS
-  repositories/     database access for some domains
-  models/           feature extraction and scoring models
-  banking/          mock core-banking adapters
-  compliance/       compliance report and data-request code
-  ml_ensemble.py    signal fusion
-  database.py       database layer
-  app_impl.py       application setup
-  config.py         settings
-frontend/src/       Next.js 16, React 19, TypeScript
-alembic/            database migrations
-benchmarks/         standalone keystroke benchmark
-datasets/           synthetic data and its generator
-tests/              pytest suite
-docs/               design notes, model card, runbook, screenshots
-helm/               Kubernetes chart (not tested for this README)
+  api/                Flask-RESTX routes
+  services/           typing decision, authentication, other services
+  demo_login.py       local-only test sign-in
+  database.py         database layer
+  app_impl.py         application setup
+  config.py           settings
+frontend/src/
+  app/                pages and route handlers
+  components/         shared interface and the rhythm tape
+  lib/                session gate, request helpers
+alembic/              database migrations
+benchmarks/           standalone keystroke benchmark
+tests/                pytest suite
+docs/                 design notes, model card, runbook, screenshots
 ```
 
-The files in `docs/` include design intentions that the code does not fully meet. Where they differ, [Known limits](#known-limits) takes precedence.
+The notes in `docs/` describe an earlier, larger design. Where they differ from this file, this file is right.
 
 ## Run it locally
 
-These steps run the backend with SQLite and without Redis. Use Python 3.10 or later; CI uses Python 3.10 and Node.js 20.
+Python 3.10 or later, Node.js 20 or later.
 
-Redis-dependent protections do nothing in this setup, including token revocation and single use of TOTP codes.
-
-### Backend
+### API
 
 ```bash
 git clone https://github.com/harctik/behavioral-biometrics.git
@@ -96,103 +81,58 @@ cd behavioral-biometrics
 python -m venv .venv
 source .venv/bin/activate            # PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-```
 
-Set the environment in the shell that will run the backend. In bash:
-
-```bash
 export FLASK_ENV=development
 export SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
 export JWT_SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
 export TXN_SIGNING_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
-```
-
-In PowerShell:
-
-```powershell
-$env:FLASK_ENV = "development"
-$env:SECRET_KEY = python -c "import secrets; print(secrets.token_hex(32))"
-$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_hex(32))"
-$env:TXN_SIGNING_KEY = python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-Then start it:
-
-```bash
+export MAIL_BACKEND=console          # prints codes instead of sending mail
 python -m flask --app run:app --debug run --host 127.0.0.1 --port 5000 --no-debugger
 ```
 
-Use this command rather than `python run.py`, which is not limited to your own computer. Without `--debug`, the application redirects plain HTTP requests to HTTPS.
+In PowerShell, set the same variables with `$env:NAME = "value"`.
 
-The default database is `database/auth_system.db`. Set `SQLALCHEMY_DATABASE_URI` to use another one.
+Use that command rather than `python run.py`, which listens on all interfaces. Without `--debug`, plain HTTP is redirected to HTTPS. The default database is `database/auth_system.db`; set `SQLALCHEMY_DATABASE_URI` to use another. With `MAIL_BACKEND=console` the one-time code is also returned to the page, so step-up works with no mail service. That behaviour is local only.
 
-`BACKUP_FERNET` is optional for local use and required in production, as are real values for `SECRET_KEY`, `JWT_SECRET_KEY` and `TXN_SIGNING_KEY`. Without it, the application makes a temporary key at each start, so anything encrypted with that key cannot be read after a restart, and behavioural features are stored unencrypted. To keep a key, generate one and store it somewhere private:
+`BACKUP_FERNET` is optional locally. Without it the API makes a temporary key at each start and behavioural features are stored unencrypted. Other settings are in [ENV_VARS.md](ENV_VARS.md).
 
-```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
-Other settings are listed in [ENV_VARS.md](ENV_VARS.md). Its defaults were not all checked against the code.
-
-### Frontend
+### Web app
 
 In a second terminal:
 
 ```bash
 cd frontend
 npm ci
-npm run dev -- -H 127.0.0.1
+BACKEND_URL=http://127.0.0.1:5000 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. The frontend expects the API at `http://127.0.0.1:5000`. If the API runs elsewhere, set both `BACKEND_URL` and `NEXT_PUBLIC_API_URL` to its address: the server-side routes read the first and then the second, while the rewrites and content security policy read only the second.
-
-On Windows, a deeply nested checkout can make Turbopack fail because of path length. Move the repository to a shorter path, or run `npm run dev -- -H 127.0.0.1 --webpack`.
-
-The repository also has `Dockerfile` and `docker-compose.yml`. They were not run for this README, and the Celery worker service in the Compose file points to a module that does not exist.
+Open `http://127.0.0.1:3000`. For a production build, set `BACKEND_URL` for both `npm run build` and `npm start`: the proxy target is fixed at build time. On Windows, a deeply nested checkout can make Turbopack fail on path length; build with `npx next build --webpack` or move the repository to a shorter path.
 
 ### Local test sign-in
 
-There is an optional test sign-in for use on your own computer. It is off by default. To enable it:
+For testing the administrator page there is a sign-in that is off by default. Start the API with `DEMO_LOGIN=1` as well as `FLASK_ENV=development`, then sign in with the username and password defined at the top of [`app/demo_login.py`](app/demo_login.py). The typing step still follows. It opens a separate admin account with a random stored password.
 
-1. In the backend shell, set `DEMO_LOGIN=1` as well as `FLASK_ENV=development`, then start the backend. These must be real environment variables; do not rely on a `.env` file.
-2. Start the frontend with `npm run dev -- -H 127.0.0.1`.
-3. On the sign-in page, enter the username and password defined by the constants at the top of [`app/demo_login.py`](app/demo_login.py). The typing step still follows.
+The API honours it only when `FLASK_ENV` is not `production`, no hosting variable it knows about is set, the request has no proxy headers and comes from the loopback address. The web app forwards sign-ins itself, so to the API every visitor looks local: run the web app with `-H 127.0.0.1` and never enable this on a shared machine or behind a tunnel.
 
-It opens a separate account with administrator privileges, whose stored password is random. It will not open an existing real account with the same username.
-
-The backend accepts it only when `FLASK_ENV` is not `production`, none of the hosting variables it knows about is set (Render, Vercel, Heroku, Railway, Cloud Run), the request has no proxy headers, and the request comes from the loopback address.
-
-The `-H 127.0.0.1` option is required for safety. The Next.js server forwards sign-ins to the backend itself without proxy headers, so to the backend every visitor to the frontend looks local. By default the development server listens on all interfaces. Do not enable the test sign-in on a shared or reachable machine, or behind a tunnel or reverse proxy.
-
-## Tests and CI
+## Tests
 
 ```bash
-pytest tests/ --cov=app
+pytest tests/                        # API
+cd frontend
+npm run lint && npx tsc --noEmit     # static checks
+npm test                             # unit tests
+npm run test:e2e                     # browser smoke tests, desktop and mobile
 ```
 
-Running the tests or the application can overwrite tracked files under `models/`. Restore them with `git checkout -- models/` if you did not mean to change them.
+The browser tests need the API running and the web app built with the same `BACKEND_URL`. They cover the public pages, the redirect for protected pages (including forged cookies), the demo, and a full sign-up, sign-in, settings change and account deletion. The last full local run had 447 backend tests passing and 7 skipped. Running the tests can rewrite files under `models/`; restore them with `git checkout -- models/`.
 
-Local result on Python 3.10 (Windows): 380 passed, 7 skipped, coverage 54%. The required minimum is 50%. The coverage figure is narrower than it looks: `pyproject.toml` leaves a number of modules out of measurement, including several scoring and banking modules, and excludes some lines such as broad exception handlers.
-
-Locally, `black --check app tests`, `ruff check app tests`, `mypy app --ignore-missing-imports` and `bandit -r app -ll` also passed. The mypy result depends on a baseline in `pyproject.toml` that ignores errors in 30 modules. With `-ll`, Bandit fails only on medium and high severity findings.
-
-The workflow in `.github/workflows/ci.yml` runs on pushes and pull requests to `main` and `develop`:
-
-| Job | What it runs |
-|---|---|
-| lint | Black, Ruff, mypy |
-| frontend-build | `npm ci`, lint, build. No frontend tests are run. |
-| test | pytest with coverage |
-| security | Bandit, Safety, pip-audit |
-| docker | Image build. Skipped on pull requests. |
-
-The final "All Checks Passed" job depends on the docker job, so it is likely to be skipped on pull requests. These results describe local runs; the workflow itself was not run for this README.
+The CI workflow in `.github/workflows/ci.yml` runs lint, the backend tests, a web build and security scanners on pushes and pull requests to `main` and `develop`. It does not run the browser tests.
 
 ## Keystroke benchmark
 
-`benchmarks/cmu_keystroke/` evaluates standalone scikit-learn and NumPy detectors on the public CMU keystroke dataset (Killourhy and Maxion, 2009). It does not import the application's code, so **these figures say nothing about how well AetherAuth performs**.
+`benchmarks/cmu_keystroke/` evaluates standalone scikit-learn and NumPy detectors on the public CMU keystroke dataset (Killourhy and Maxion, 2009). It does not import this application's code, so **the figures say nothing about how well AetherAuth performs**.
 
-Setup: 51 subjects with 400 repetitions each. Each detector trains on a subject's first 200 repetitions and is tested on the other 200 plus 250 impostor attempts. Hyperparameters were tuned on 10 subjects, and results are averaged over the other 41. The table matches the committed `results.json`; the benchmark was not run again for this README.
+Setup: 51 subjects with 400 repetitions each. Each detector trains on a subject's first 200 repetitions and is tested on the other 200 plus 250 impostor attempts. Hyperparameters were tuned on 10 subjects, and results are averaged over the other 41. The table matches the committed `results.json`; the benchmark was not re-run for this README.
 
 | Detector | Default EER | Tuned EER | Tuned AUC |
 |---|---|---|---|
@@ -203,26 +143,22 @@ Setup: 51 subjects with 400 repetitions each. Each detector trains on a subject'
 | Autoencoder (MLP) | 11.3% | 9.9% | 0.956 |
 | Mahalanobis | 10.4% | 10.1% | 0.953 |
 
-Combining Isolation Forest with k-NN gave 7.3% EER and 0.972 AUC, which did not improve on the best single detector. `datasets/evaluation_report.txt` is based on synthetic data and is not comparable.
-
-The application's own accuracy and latency have not been measured here. Some optional models need the extra packages in `requirements-ml.txt`, which were not installed for the local test run.
+The application's own accuracy has not been measured.
 
 ## Known limits
 
-Do not deploy this with real users or real data. This is a demonstration, and reading the code showed gaps that make it unsafe for that. This is not a complete security review.
+Do not use this with real users or real data.
 
-- **Security:** authentication, session access control, account recovery, production configuration and transfer checks all need review and hardening.
-- **Privacy:** the application collects typing and pointer activity. Some of it is stored unencrypted, and databases written by earlier versions can contain typed characters. Consent is not enforced and erasure is partial. Enter test data only.
-- **Redis:** several protections depend on it and are not enforced without it.
-- **Scoring:** behaviour never blocks sign-in, and the risk score and its thresholds have not been validated.
-- **Explanations:** the explainability page shows fixed text that does not reflect how the server computes the score.
+- **Accuracy.** The thresholds are not tuned on data, and nobody has tried to impersonate an enrolled rhythm against it. Typing changes with the keyboard, mood and time of day; expect false declines and false accepts.
+- **Phones.** Key-release timing is unreliable on mobile keyboards. Untested on real devices.
+- **Mail.** Step-up codes and password reset need a mail service. Without one, a hosted deployment returns an error for those steps.
+- **Cold start.** The hosted API sleeps when idle; the first request after a quiet spell can take up to a minute.
+- **Shared state.** Rate limits and challenges are per worker unless Redis is configured.
+- **Not audited.** No security or regulatory audit has been done, and the compliance endpoints return fixed values.
 
-## Author and Engineering Details
+## Author
 
-All architecture, machine learning models, telemetry ingestion pipelines, compliance mapping, and full-stack software implementation in this repository were engineered end-to-end by Avvari Naga Harthikanand (Harthik).
-
-Developer: Avvari Naga Harthikanand
-Location: Bangalore, Karnataka, India
-LinkedIn: https://www.linkedin.com/in/harthik
+Avvari Naga Harthikanand (Harthik), Bangalore, India.
 GitHub: https://github.com/harctik
+LinkedIn: https://www.linkedin.com/in/harthik
 Email: harthikanand90@gmail.com

@@ -1,6 +1,6 @@
 # System Architecture: Behavior-Based Authentication
 
-> This page describes the intended design, and parts of it are not wired up. In the current code, route handlers fuse scores with a weighted sum of 12 signals (`score_with_ensemble`); no route calls the Bayesian fusion. Behavioral results do not block sign-in. Several of the listed engines are heuristics, optional, or not called by that fusion. The "Known limits" section of the [README](../README.md) takes precedence over this page.
+> This page describes an earlier, larger design and most of it is not wired up. What the web app uses today is a typing-rhythm check (hold time per key and pause per key pair, compared with the enrolled profile) decided on the server; see `app/services/typing_decision.py` and the [README](../README.md), which takes precedence over this page. Nothing below has been validated against the current code.
 
 ## 1. High-Level Architecture
 The system employs a continuous, behavior-based authentication model integrated with traditional access controls. It evaluates user interactions (keystrokes, mouse movements, device intelligence) in real-time.
