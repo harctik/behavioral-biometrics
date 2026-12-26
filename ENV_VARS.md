@@ -46,7 +46,7 @@ Complete reference for all environment variables used by the Behavioral Biometri
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `CSRF_ENABLED` | No | `true` | Enable CSRF protection. |
-| `CSRF_HEADER_NAME` | No | `X-CSRF-Token` | Custom CSRF header name. |
+| `CSRF_HEADER_NAME` | No | `X-App-CSRF` | Header carrying the signed per-session CSRF token from `/auth/csrf-token`. The cookie double-submit token travels separately in `X-CSRF-TOKEN`. |
 | `HSTS_MAX_AGE` | No | `31536000` | HSTS max-age in seconds (1 year). |
 | `REFERRER_POLICY` | No | `strict-origin-when-cross-origin` | Referrer-Policy header value. |
 | `CSP_POLICY` | No | _(auto-generated)_ | Custom Content-Security-Policy header. |

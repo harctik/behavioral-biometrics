@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Wordmark } from "@/components/Mark";
 import { AuthInlineMessage } from "@/components/auth/AuthPrimitives";
-import { authHeaders } from "@/lib/auth-utils";
+import { authHeaders, writeHeaders } from "@/lib/auth-utils";
 import { usePageExit } from "@/lib/use-page-exit";
 import { cn } from "@/lib/utils";
 
@@ -123,7 +123,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/v1/admin/users/role", {
         method: "POST",
-        headers: authHeaders(),
+        headers: await writeHeaders(),
         body: JSON.stringify({ user_id: row.user_id, role, session_id: sessionId }),
       });
       if (res.status === 403) {

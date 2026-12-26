@@ -370,7 +370,7 @@ def create_app(env: str = "development"):
         ] = "GET, POST, PUT, DELETE, OPTIONS"
         response.headers[
             "Access-Control-Allow-Headers"
-        ] = "Content-Type, Authorization, X-CSRF-Token, X-Request-ID, X-Device-Id"
+        ] = "Content-Type, Authorization, X-CSRF-Token, X-App-CSRF, X-Request-ID, X-Device-Id"
         response.headers[
             "Access-Control-Expose-Headers"
         ] = "X-Request-ID, X-Response-Time"
@@ -441,7 +441,7 @@ def create_app(env: str = "development"):
         if request.path in exempt_routes:
             return None
 
-        header_name = app.config.get("CSRF_HEADER_NAME", "X-CSRF-Token")
+        header_name = app.config.get("CSRF_HEADER_NAME", "X-App-CSRF")
         provided = request.headers.get(header_name)
         if not provided:
             logger.warning("CSRF check failed: Missing token for path %s", request.path)

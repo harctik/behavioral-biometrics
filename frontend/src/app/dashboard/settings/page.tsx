@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { AuthInlineMessage, AuthInput } from "@/components/auth/AuthPrimitives";
-import { authHeaders } from "@/lib/auth-utils";
+import { writeHeaders } from "@/lib/auth-utils";
 
 type Notice = { tone: "error" | "success"; text: string } | null;
 
 async function send(path: string, body: unknown): Promise<Notice> {
   try {
-    const res = await fetch(path, { method: "PUT", headers: authHeaders(), body: JSON.stringify(body) });
+    const res = await fetch(path, { method: "PUT", headers: await writeHeaders(), body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { tone: "success", text: data.message || "Saved." };
     const raw = typeof data.error === "string" ? data.error : data.error?.message;

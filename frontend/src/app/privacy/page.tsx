@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { Wordmark } from "@/components/Mark";
 import { AuthInlineMessage, AuthInput } from "@/components/auth/AuthPrimitives";
-import { authHeaders } from "@/lib/auth-utils";
+import { authHeaders, writeHeaders } from "@/lib/auth-utils";
 import { usePageExit } from "@/lib/use-page-exit";
 
 const stored = [
@@ -37,7 +37,7 @@ export default function PrivacyPage() {
 
   useEffect(() => {
     let live = true;
-    fetch("/api/auth/me")
+    fetch("/api/auth/me?optional=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => live && setMe(data))
       .catch(() => live && setMe(null))
@@ -78,7 +78,7 @@ export default function PrivacyPage() {
     try {
       const res = await fetch("/api/v1/compliance/anonymize", {
         method: "POST",
-        headers: authHeaders(),
+        headers: await writeHeaders(),
         body: JSON.stringify({ session_id: me?.session_id, password }),
       });
       if (!res.ok) {

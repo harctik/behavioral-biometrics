@@ -113,7 +113,7 @@ class Settings(BaseSettings):
         3  # Send alert email after this many failed attempts
     )
     CSRF_ENABLED: bool = True
-    CSRF_HEADER_NAME: str = "X-CSRF-Token"
+    CSRF_HEADER_NAME: str = "X-App-CSRF"
     # Feature extraction configuration
     KEYSTROKE_BUFFER_SIZE: int = 1000
     MOUSE_BUFFER_SIZE: int = 2000
