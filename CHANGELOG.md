@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The product is now a typing-rhythm sign-in demo. The server decides from the typed phrase: allow, ask for a one-time code, or decline. Earlier versions scored the typing but always let the user in.
+- New web interface: home, public live demo, sign-in and sign-up with live rhythm capture, a page showing the user's own enrolled rhythm and recent checks, account settings, privacy, and an administrator page built on real counts.
+- Protected pages verify the session cookie's signature and expiry in the middleware instead of checking that a cookie exists.
+- Write requests carry the application's signed CSRF token in `X-App-CSRF`. It was previously `X-CSRF-Token`, which collided with the JWT library's double-submit header; clients that send the old name must change.
+- Production start-up requires a PostgreSQL URL and the other keys it lists, and the API documentation is not served there.
+- Profile and password changes write their audit entries after the change has committed.
+- Sign-up errors are shown as plain sentences.
+- Model training is queued on Celery only when `CELERY_ENABLED=1`.
+
+### Added
+- `POST /api/v1/demo/enrol` and `/demo/check`: a stateless typing demo with no account.
+- `GET /api/v1/auth/typing`: the enrolled rhythm and recent decisions for the signed-in user.
+- Browser smoke tests (`npm run test:e2e`) for desktop and mobile layouts.
+- A local-only test sign-in, enabled with `DEMO_LOGIN=1` (see the README).
+
+### Removed
+- Banking mock screens, the pointer-movement collector, the challenge page and unused helper modules from the web interface.
+- Per-user model files and the Docker env file are no longer tracked; `.env.docker.example` shows the shape.
+- Stray scripts and superseded proxy routes.
+
 ## [1.0.0] — 2026-06-16
 
 ### Architecture
