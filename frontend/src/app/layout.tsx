@@ -46,7 +46,7 @@ export default function RootLayout({
         </main>
         <Toaster theme="dark" position="bottom-right" />
         <div aria-live="polite" aria-atomic="true" className="sr-only" id="a11y-announcer" />
-        <SpeedInsights />
+        {process.env.VERCEL ? <SpeedInsights /> : null}
       </body>
     </html>
   );
