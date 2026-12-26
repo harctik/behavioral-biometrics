@@ -117,6 +117,23 @@ auth_error = auth_ns.model(
 )
 
 
+def _registration_message(error: ValidationError) -> str:
+    """One plain sentence for the first problem in a sign-up form."""
+    problems = error.errors()
+    first = problems[0] if problems else {}
+    field = (first.get("loc") or ("",))[0]
+    if field == "username":
+        return "The username must be 3 to 50 characters long."
+    if field == "email":
+        return "Enter a valid email address. Reserved domains such as .test are not accepted."
+    if field == "password":
+        if first.get("type") == "string_too_short":
+            return "The password must be at least 8 characters long."
+        detail = str(first.get("msg", "")).removeprefix("Value error, ")
+        return detail or "The password does not meet the rules."
+    return "Check the details and try again."
+
+
 # ── Routes ───────────────────────────────────────────────────────────────────
 
 
@@ -132,7 +149,9 @@ class Register(Resource):
             data = RegisterSchema(**request.get_json() or {})
         except ValidationError as e:
             logger.warning("Registration validation failed")
-            return make_error_response("VALIDATION_ERROR", str(e), status=400)
+            return make_error_response(
+                "VALIDATION_ERROR", _registration_message(e), status=400
+            )
 
         db = get_db()
 
