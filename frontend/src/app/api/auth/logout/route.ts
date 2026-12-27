@@ -1,45 +1,38 @@
-import { NextResponse, NextRequest } from 'next/server';
-import { getBackendUrl } from '@/lib/backend-url';
+import { NextResponse, NextRequest } from "next/server";
+import { backendFetch } from "@/lib/backend-fetch";
+
+const COOKIES = [
+  "access_token_cookie",
+  "session_id",
+  "csrf_access_token",
+  "pending_mfa",
+  "username",
+];
 
 export async function POST(request: NextRequest) {
+  let sessionId: string | undefined;
   try {
-    let session_id: string | undefined;
-    try {
-      const body = await request.json();
-      session_id = body?.session_id;
-    } catch {
-      // Body is empty or not JSON, fallback to cookie
-    }
-
-    if (!session_id) {
-      session_id = request.cookies.get('session_id')?.value;
-    }
-
-    const backendUrl = getBackendUrl();
-
-    try {
-      await fetch(`${backendUrl}/api/v1/auth/logout`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${request.cookies.get('access_token_cookie')?.value}`
-        },
-        body: JSON.stringify({ session_id }),
-      });
-    } catch {
-      // Ignore backend errors for logout
-    }
-
-    const response = NextResponse.json({ success: true }, { status: 200 });
-
-    response.cookies.delete('access_token_cookie');
-    response.cookies.delete('session_id');
-    response.cookies.delete('device_id');
-    response.cookies.delete('csrf_access_token');
-
-    return response;
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Internal server error';
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+    sessionId = (await request.json())?.session_id;
+  } catch {
+    // no body; the cookie carries it
   }
+  sessionId = sessionId || request.cookies.get("session_id")?.value;
+  const token = request.cookies.get("access_token_cookie")?.value;
+
+  // Ending the session on the server is best effort; the cookies are cleared either way.
+  if (token) {
+    await backendFetch(
+      "/api/v1/auth/logout",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ session_id: sessionId }),
+      },
+      "Sign out failed."
+    );
+  }
+
+  const response = NextResponse.json({ success: true });
+  for (const name of COOKIES) response.cookies.delete(name);
+  return response;
 }

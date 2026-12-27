@@ -1,6 +1,7 @@
 """Compliance & privacy API blueprint."""
 import logging
 
+import bcrypt
 from flask import request
 from flask_jwt_extended import jwt_required
 from flask_restx import Namespace, Resource
@@ -8,11 +9,11 @@ from flask_restx import Namespace, Resource
 from app.api.helpers import (
     get_current_user_id,
     get_session_cached,
-    require_aal,
     require_role,
     validate_session_ownership,
 )
 from app.extensions import get_db, limiter
+from app.services import typing_decision
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ class ComplianceDSAR(Resource):
                 "created_at": user.get("created_at"),
                 "last_login": user.get("last_login"),
             },
+            "typing_profile": typing_decision.summarise(db.load_typing_profile(uid)),
             "behavioral_records": behavioral,
             "audit_evidence": evidence,
             "export_scope": "redacted",
@@ -92,13 +94,28 @@ class ComplianceAnonymize(Resource):
         s = get_session_cached(sid)
         if not s:
             return {"error": "Invalid session"}, 404
-        if not require_aal(s, "mfa"):
-            return {"error": "MFA required"}, 403
         err = validate_session_ownership(s)
         if err:
             return err
         db = get_db()
         uid = get_current_user_id()
+        # Erasing an account cannot be undone, so the password is asked for again.
+        with db.get_connection() as conn:
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE user_id = ?", (uid,)
+            ).fetchone()
+        password = payload.get("password") or ""
+        stored_hash = str(row["password_hash"]) if row else ""
+        if not password or not stored_hash:
+            return {"error": "Enter your password to delete the account."}, 400
+        try:
+            matches = bcrypt.checkpw(
+                password.encode("utf-8"), stored_hash.encode("utf-8")
+            )
+        except ValueError:
+            matches = False
+        if not matches:
+            return {"error": "That password is not correct."}, 401
         db.anonymize_user(uid)
         db.end_session(sid)
         db.log_audit_evidence(

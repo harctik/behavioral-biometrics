@@ -8,7 +8,7 @@ export function AuthInput(props: React.ComponentProps<"input">) {
   return (
     <input
       className={cn(
-        "w-full h-11 rounded-md border border-slate-700 px-3.5 text-sm text-fg placeholder:text-slate-600",
+        "w-full h-11 rounded-md border border-slate-700 px-3.5 text-sm text-fg placeholder:text-[#8a8a86]",
         "focus:border-fg transition-colors",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         className
@@ -40,15 +40,15 @@ export function AuthInlineMessage({
   tone: "error" | "success" | "info";
   children: React.ReactNode;
 }) {
-  const toneClasses =
-    tone === "error"
-      ? "text-red-400 bg-red-950/30 border-red-900/50"
-      : tone === "success"
-        ? "text-emerald-400 bg-emerald-950/30 border-emerald-900/50"
-        : "text-blue-400 bg-blue-950/30 border-blue-900/50";
+  // Errors take the amber key colour, a confirmation takes the plain text
+  // colour and background information stays quiet.
+  const rule = tone === "error" ? "border-[color:var(--press)]" : tone === "success" ? "border-fg" : "border-slate-600";
 
   return (
-    <div className={cn("text-sm text-center border rounded-lg py-3 px-4 shadow-sm", toneClasses)}>
+    <div
+      role={tone === "error" ? "alert" : "status"}
+      className={cn("text-sm leading-relaxed border-l-2 bg-surface-2 py-3 px-4 rounded-r-md text-fg", rule)}
+    >
       {children}
     </div>
   );

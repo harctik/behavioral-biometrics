@@ -17,7 +17,7 @@ ENV/
 .env.*
 .env.docker
 !.env.example
-!.env.docker
+!.env.docker.example
 secrets.json
 *.pem
 *.key
@@ -91,3 +91,6 @@ frontend/refactor_toasts.py
 
 # Studvisor diagrams (generated output)
 studvisor_diagrams/
+
+# Per-user models written at runtime
+models/[0-9]*/

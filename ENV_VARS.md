@@ -1,6 +1,6 @@
 # Environment Variables Reference
 
-Complete reference for all environment variables used by the Behavioral Biometrics Authentication system.
+Environment variables read by the API and the web app. Defaults are the ones in `app/config.py` and the frontend code at the time of writing; check them there if something behaves differently.
 
 ---
 
@@ -8,8 +8,10 @@ Complete reference for all environment variables used by the Behavioral Biometri
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `NEXT_PUBLIC_API_URL` | **Yes** (production) | `http://127.0.0.1:5000` | Backend API base URL. Set to your Render deployment URL in production. |
+| `BACKEND_URL` | **Yes** (production) | `http://127.0.0.1:5000` | Address of the API. The browser never calls it directly: the web app proxies `/api/v1/*` and its own `/api/auth/*` routes to it. It is read at **build time** (the rewrite target is fixed then) and at start, so set it for both. `NEXT_PUBLIC_API_URL` is accepted as a fallback. |
+| `JWT_SECRET_KEY` | **Yes** (production) | _(none)_ | Must equal the API's `JWT_SECRET_KEY`. The middleware uses it to verify the session cookie. If it is missing, the middleware asks the API (`/auth/me`) instead, which is slower. |
 | `NODE_ENV` | No | `development` | `development` \| `production` \| `test` |
+| `E2E_PORT`, `E2E_BASE_URL`, `E2E_CHROMIUM` | No | `4106`, _(derived)_, _(Playwright's own)_ | Only for `npm run test:e2e`: where the built app listens, an already-running site to test, and a Chromium executable to use. |
 
 ---
 
@@ -24,7 +26,9 @@ Complete reference for all environment variables used by the Behavioral Biometri
 | `JWT_PREVIOUS_SECRET_KEY` | No | `""` | Previous JWT secret for zero-downtime key rotation. |
 | `JWT_ACCESS_TOKEN_EXPIRES_MINUTES` | No | `30` | JWT access token expiry in minutes. |
 | `DEBUG` | No | `false` | Enable Flask debug mode. **Never true in production.** |
-| `FLASK_ENV` | No | `development` | `development` \| `production` |
+| `DEMO_LOGIN` | No | _(unset)_ | `1` enables the local test sign-in (see the README). Only honoured when `FLASK_ENV` is not `production`, no hosting variable is present and the request is from the loopback address. Never set it on a hosted service. |
+| `CELERY_ENABLED` | No | _(unset)_ | `1` queues model training on a Celery worker. Leave unset unless a worker is deployed; otherwise requests would wait on a queue nobody reads. |
+| `FLASK_ENV` | No | `development` | `development` \| `production`. In production the API checks its configuration at start and exits if a required value is missing. |
 | `PORT` | No | `5000` | HTTP port. Render sets this automatically. |
 | `APP_VERSION` | No | `2.0.0` | Application version shown in health endpoint. |
 
@@ -32,7 +36,7 @@ Complete reference for all environment variables used by the Behavioral Biometri
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `SQLALCHEMY_DATABASE_URI` | **Yes** (production) | `sqlite:///database/auth_system.db` | Database URL. PostgreSQL format: `postgresql://user:pass@host:port/db`. For a local SQLite file, set this too. |
+| `SQLALCHEMY_DATABASE_URI` | **Yes** (production) | `sqlite:///database/auth_system.db` | Database URL. PostgreSQL format: `postgresql://user:pass@host:port/db`. In production the API refuses to start without it, because a SQLite file on a hosted disk is lost on redeploy. |
 
 ### Redis
 
@@ -45,8 +49,8 @@ Complete reference for all environment variables used by the Behavioral Biometri
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `CSRF_ENABLED` | No | `true` | Enable CSRF protection. |
-| `CSRF_HEADER_NAME` | No | `X-CSRF-Token` | Custom CSRF header name. |
+| `CSRF_ENABLED` | No | `true` | Enable the application's own signed CSRF token on write requests. The web app fetches the token from `/auth/csrf-token` and sends it as `X-App-CSRF`. The cookie double-submit check from the JWT library (`X-CSRF-TOKEN`) is separate and always on. |
+| `CSRF_HEADER_NAME` | No | `X-App-CSRF` | Header carrying the signed per-session CSRF token from `/auth/csrf-token`. The cookie double-submit token travels separately in `X-CSRF-TOKEN`. |
 | `HSTS_MAX_AGE` | No | `31536000` | HSTS max-age in seconds (1 year). |
 | `REFERRER_POLICY` | No | `strict-origin-when-cross-origin` | Referrer-Policy header value. |
 | `CSP_POLICY` | No | _(auto-generated)_ | Custom Content-Security-Policy header. |
@@ -78,7 +82,7 @@ Complete reference for all environment variables used by the Behavioral Biometri
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `MAIL_BACKEND` | No | `smtp` | `smtp` \| `ses` \| `resend` |
+| `MAIL_BACKEND` | No | `smtp` | `smtp` \| `ses` \| `resend` \| `console` (prints the message and returns the code to the caller; local use only). Without a working mail service on a hosted deployment, one-time codes and password reset return 503 `EMAIL_UNAVAILABLE`. |
 | `MAIL_SERVER` | No | `""` | SMTP server hostname. |
 | `MAIL_PORT` | No | `587` | SMTP server port. |
 | `MAIL_USE_TLS` | No | `true` | Use TLS for SMTP. |
@@ -100,12 +104,13 @@ Complete reference for all environment variables used by the Behavioral Biometri
 
 ## Production Deployment Checklist
 
-> ⚠️ **CRITICAL**: Ensure all **Required** variables are set before deploying to production.
+All of these must be in place before the hosted demo works end to end.
 
-1. ✅ Generate unique `SECRET_KEY` and `JWT_SECRET_KEY`
-2. ✅ Set `SQLALCHEMY_DATABASE_URI` to PostgreSQL (not SQLite)
-3. ✅ Set `CORS_ORIGINS` to your Vercel frontend URL
-4. ✅ Set `NEXT_PUBLIC_API_URL` to your Render backend URL
-5. ✅ Set `DEBUG=false` and `FLASK_ENV=production`
-6. ✅ Configure `REDIS_URL` for session caching
-7. ✅ Review and set risk thresholds for your use case
+1. Generate unique `SECRET_KEY`, `JWT_SECRET_KEY`, `TXN_SIGNING_KEY` and `BACKUP_FERNET`.
+2. Set `SQLALCHEMY_DATABASE_URI` to a PostgreSQL database.
+3. Set `CORS_ORIGINS` and `FRONTEND_URL` to the web app's address.
+4. On the web host, set `BACKEND_URL` (before the build) and the same `JWT_SECRET_KEY` as the API.
+5. Set `DEBUG=false` and `FLASK_ENV=production`. Do not set `DEMO_LOGIN`.
+6. Set `REDIS_URL` so challenges and rate limits are shared across workers.
+7. Configure a mail service (`MAIL_BACKEND` and its credentials) for step-up codes and password reset.
+8. Use only test data. This is a demonstration project.

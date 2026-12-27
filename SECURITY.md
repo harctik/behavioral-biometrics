@@ -1,20 +1,21 @@
 # Security Policy
 
+## Status
+
+AetherAuth is a demonstration project. It has not been audited or certified against any standard, and it should only be used with test data.
+
 ## Supported Versions
 
-| Version | Supported          |
-|---------|--------------------|
-| 1.x     | ✅ Active support  |
-| < 1.0   | ❌ End of life     |
+Only the current `main` branch receives fixes.
 
 ## Reporting a Vulnerability
 
-We take security seriously. If you discover a vulnerability in AetherAuth, please report it responsibly.
+If you find a vulnerability in AetherAuth, please report it privately.
 
 ### Responsible Disclosure Process
 
 1. **Do NOT open a public GitHub issue** for security vulnerabilities
-2. **Email**: Send details directly to maintainer at **harthikanand90@gmail.com**
+2. **Email**: send the details to the maintainer at **harthikanand90@gmail.com**
 3. **Include**:
    - Description of the vulnerability
    - Steps to reproduce
@@ -30,39 +31,32 @@ We take security seriously. If you discover a vulnerability in AetherAuth, pleas
 | Fix development | Within 30 days (critical: 7 days) |
 | Public disclosure | After fix is released |
 
-## Security Architecture
+## How it is built
 
-### Authentication Layers
+### Sign-in
 
-1. **Password Authentication** — bcrypt hashing with per-user salt
-2. **Multi-Factor Authentication** — TOTP-based (RFC 6238) with encrypted secrets
-3. **Behavioral Biometrics** — heuristic and ML risk signals. They do not block sign-in; see "Known limits" in the README
-4. **Session Management** — JWT with configurable expiry and logout (token revocation needs Redis)
+1. **Password.** Stored as a bcrypt hash with a per-user salt (cost 12). Repeated failures lock the account for a while.
+2. **Typing rhythm.** The server compares a typed phrase with the stored hold times and key-to-key pauses and decides: allow at a match of 0.70 or higher, ask for a one-time code between 0.35 and 0.70, decline below 0.35. Until an account has three enrolled samples the check cannot decline. The decision is made on the server; the browser only reports timings.
+3. **One-time code.** Sent by email when the rhythm is uncertain. It needs a working mail service.
+4. **Session.** A signed JWT in an HttpOnly cookie. The web app's middleware verifies the signature and expiry on every protected page; a cookie that fails the check is treated as no session. Token revocation on sign-out needs Redis.
 
-### Encryption
+### Request protection
 
-| Data | Algorithm | Key Management |
-|------|-----------|---------------|
-| Passwords | bcrypt (cost 12) | Per-user salt |
-| MFA secrets | Fernet (AES-128-CBC + HMAC-SHA256) | `BACKUP_FERNET` env var |
-| JWT tokens | HS256 | `JWT_SECRET_KEY` env var |
-| Cookies | The JWT access cookie is HttpOnly with CSRF protection; outside debug mode it is Secure with SameSite=None | `JWT_SECRET_KEY` env var |
+- Write requests need two CSRF values: the cookie double-submit token (`X-CSRF-TOKEN`) and a signed per-session token (`X-App-CSRF`) from `/auth/csrf-token`.
+- Rate limits are set per route in the API (for example sign-in and registration are limited to a few requests a minute). Counters are per worker unless `REDIS_URL` or `RATELIMIT_STORAGE_URI` points at a shared store.
+- Input is validated with typed request models; database access uses parameterised queries.
+- The API's interactive documentation is not served in production.
 
-### Rate Limiting
+### Data
 
-- Global: 60 requests/minute per IP
-- Login: account lockout after 5 failed attempts
-- Registration: 3 attempts/hour
-- Password reset: 3 attempts/hour
+| Data | Handling |
+|------|----------|
+| Passwords | bcrypt |
+| Typing samples | Only timings are stored (hold time per key, pause per key pair). The characters typed are checked for typos and discarded. |
+| Behavioural features | Fernet-encrypted when `BACKUP_FERNET` is set. Production will not start without it. |
+| Session cookie | HttpOnly, Secure outside debug mode, signed with `JWT_SECRET_KEY` |
 
-### Input Validation
-
-All API inputs are validated via `app/validators.py` with:
-- Type checking and coercion
-- Length bounds enforcement
-- Regex pattern matching
-- SQL injection prevention (parameterized queries only)
-- XSS prevention (output encoding + CSP headers)
+Users can export their data and delete their account from the Privacy page. Deletion anonymises the account and clears stored typing data.
 
 ### Compliance
 
@@ -70,28 +64,16 @@ This project has not been audited or certified against RBI Master Directions, PC
 
 ### Content Security Policy
 
-The frontend sets a CSP header in `next.config.mjs`:
-- `script-src 'self' 'unsafe-inline' 'unsafe-eval'` — inline scripts and eval are currently allowed
-- `style-src 'self' 'unsafe-inline'`
-- `img-src 'self' data: blob:`
-- `connect-src 'self' <API_URL>` (development builds also allow `ws:`)
+The web app sets a CSP header in `next.config.mjs`. Every API call goes through the web app's own origin, so `connect-src` is `'self'`. Inline scripts are allowed because the framework writes small hydration scripts and no per-request nonce is used; `unsafe-eval` is allowed only in development builds. Framing is denied.
 
 ### Audit Trail
 
-All security-sensitive operations are logged to the `audit_evidence` table:
-- Login attempts (success/failure)
-- MFA enrollment/verification
-- Password changes
-- Behavioral anomaly detections
-- Data access and consent events
+Security-relevant events are written to the `audit_evidence` table, each record chained to the previous one with SHA-256: sign-in attempts and their typing decision, password and email changes, role changes, data export and erasure. The chain can reveal some edits; the table is not immutable.
 
 ## Dependencies
 
-We regularly update dependencies to patch known vulnerabilities:
-- Python: `pip-audit` for vulnerability scanning
-- Node.js: `npm audit` for frontend dependency checks
-- Docker: Alpine-based images for minimal attack surface
+CI runs `pip-audit`, Safety and Bandit on the backend. Run `npm audit` for the web app.
 
 ## Bug Bounty
 
-We do not currently operate a formal bug bounty program, but we gratefully acknowledge responsible security researchers in our release notes.
+There is no bug bounty programme.

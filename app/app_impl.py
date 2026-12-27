@@ -117,6 +117,37 @@ def create_app(env: str = "development"):
     _redis_outage_start = [None]  # mutable container for closure
     _REDIS_GRACE_PERIOD_SECONDS = 60
 
+    # A "pending" token belongs to a sign-in that still owes an email code.
+    pending_paths = {
+        "/api/v1/auth/send-otp-email",
+        "/api/v1/auth/mfa/verify",
+        "/api/v1/auth/mfa-verify",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/me",
+    }
+
+    @jwt.token_verification_loader
+    def _verify_token_claims(jwt_header, jwt_data):
+        if jwt_data.get("aal") == "pending" and request.path not in pending_paths:
+            return False
+        session_id = jwt_data.get("session_id")
+        if not session_id:
+            return True
+        # An ended session ends its token, with or without Redis.
+        return app.extensions["db"].get_session(session_id) is not None
+
+    @jwt.token_verification_failed_loader
+    def _rejected_token(jwt_header, jwt_data):
+        if jwt_data.get("aal") == "pending" and request.path not in pending_paths:
+            return make_error_response(
+                "STEP_UP_REQUIRED",
+                "Enter the code sent to your email first.",
+                status=403,
+            )
+        return make_error_response(
+            "SESSION_ENDED", "Your session has ended. Sign in again.", status=401
+        )
+
     @jwt.token_in_blocklist_loader
     def _check_jwt_blocklist(jwt_header, jwt_payload):
         jti = jwt_payload.get("jti")
@@ -189,7 +220,7 @@ def create_app(env: str = "development"):
         version="1.0",
         title="Behavior-Based Authentication API",
         description="API for continuous authentication and behavioral biometrics",
-        doc="/api/v1/",
+        doc=False if env == "production" else "/api/v1/",
         prefix="/api/v1",
         default="Authentication",
         default_label="Authentication endpoints",
@@ -203,6 +234,7 @@ def create_app(env: str = "development"):
         beneficiaries_ns,
         cards_ns,
         compliance_ns,
+        demo_ns,
         health_ns,
         investments_ns,
         ml_ns,
@@ -220,6 +252,7 @@ def create_app(env: str = "development"):
     api.add_namespace(admin_ns, path="/admin")
     api.add_namespace(compliance_ns, path="/compliance")
     api.add_namespace(banking_ns, path="/banking")
+    api.add_namespace(demo_ns, path="/demo")
     api.add_namespace(health_ns, path="/health")
     api.add_namespace(webhooks_ns, path="/webhooks")
     api.add_namespace(user_ns, path="/user")
@@ -337,7 +370,7 @@ def create_app(env: str = "development"):
         ] = "GET, POST, PUT, DELETE, OPTIONS"
         response.headers[
             "Access-Control-Allow-Headers"
-        ] = "Content-Type, Authorization, X-CSRF-Token, X-Request-ID, X-Device-Id"
+        ] = "Content-Type, Authorization, X-CSRF-Token, X-App-CSRF, X-Request-ID, X-Device-Id"
         response.headers[
             "Access-Control-Expose-Headers"
         ] = "X-Request-ID, X-Response-Time"
@@ -397,6 +430,8 @@ def create_app(env: str = "development"):
             "/api/v1/auth/resend-verification",
             "/api/v1/auth/account-recovery/verify",
             "/api/v1/webhooks/cbs/callback",
+            "/api/v1/demo/enrol",
+            "/api/v1/demo/check",
         }
         logger.debug(
             "CSRF check: path=%s, exempt=%s",
@@ -406,7 +441,7 @@ def create_app(env: str = "development"):
         if request.path in exempt_routes:
             return None
 
-        header_name = app.config.get("CSRF_HEADER_NAME", "X-CSRF-Token")
+        header_name = app.config.get("CSRF_HEADER_NAME", "X-App-CSRF")
         provided = request.headers.get(header_name)
         if not provided:
             logger.warning("CSRF check failed: Missing token for path %s", request.path)
@@ -424,13 +459,13 @@ def create_app(env: str = "development"):
         return None
 
     # ── Database & Redis ────────────────────────────────────────────────────
-    if env == "production" and (
-        not settings.SQLALCHEMY_DATABASE_URI
-        or not settings.SQLALCHEMY_DATABASE_URI.startswith("postgresql")
+    is_production = env == "production"
+    if is_production and not (settings.SQLALCHEMY_DATABASE_URI or "").startswith(
+        ("postgresql", "postgres")
     ):
-        logger.warning(
-            "SQLALCHEMY_DATABASE_URI must be a PostgreSQL connection string for production. "
-            "Falling back to SQLite which is NOT recommended for production."
+        raise RuntimeError(
+            "SQLALCHEMY_DATABASE_URI must be a PostgreSQL connection string "
+            "when FLASK_ENV=production."
         )
 
     db_uri = (app.config.get("SQLALCHEMY_DATABASE_URI") or "").strip()
@@ -470,9 +505,11 @@ def create_app(env: str = "development"):
                     _max_retries,
                     pg_err,
                 )
-                logger.warning(
-                    "Falling back to SQLite. This is NOT recommended for production."
-                )
+                if is_production:
+                    raise RuntimeError(
+                        "Could not connect to the production database."
+                    ) from pg_err
+                logger.warning("Falling back to SQLite for local development.")
                 fallback_uri = "sqlite:///database/auth_system.db"
                 app.config["SQLALCHEMY_DATABASE_URI"] = fallback_uri
                 db = get_engine(fallback_uri)

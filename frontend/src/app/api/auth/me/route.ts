@@ -1,45 +1,34 @@
-import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { getBackendUrl } from '@/lib/backend-url';
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { backendFetch } from "@/lib/backend-fetch";
+
+export const maxDuration = 60;
 
 /**
- * Server-side API route that reads HttpOnly cookies and returns
- * the current user's identity. This replaces localStorage.getItem("username")
- * with a secure, XSS-proof mechanism.
- *
- * The backend is asked first, because the login response does not always
- * carry a username for the cookie. The cookie is the fallback once the
- * short-lived access token has expired.
+ * The signed-in user, read through the httpOnly cookie. The server decides:
+ * a cookie without a token the API accepts is not a session.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const optional = new URL(request.url).searchParams.get("optional") === "1";
   const cookieStore = await cookies();
-  const token = cookieStore.get('access_token_cookie')?.value;
-  const sessionId = cookieStore.get('session_id')?.value;
-
-  if (token) {
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/v1/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const body = await res.json();
-        const user = body.data ?? body;
-        return NextResponse.json({ ...user, session_id: sessionId, authenticated: true });
-      }
-    } catch {
-      // Backend unreachable; fall back to the cookie below.
-    }
+  const token = cookieStore.get("access_token_cookie")?.value;
+  if (!token) {
+    // Public pages ask with ?optional=1 so a visitor who is not signed in is
+    // an answer, not a failed request.
+    if (optional) return NextResponse.json({ authenticated: false });
+    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
 
-  const username = cookieStore.get('username')?.value;
-  if (!username || !sessionId) {
-    return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+  const result = await backendFetch<Record<string, unknown>>(
+    "/api/v1/auth/me",
+    { headers: { Authorization: `Bearer ${token}` } },
+    "Not signed in."
+  );
+  if (!result.ok) {
+    if (optional && !result.unreachable) return NextResponse.json({ authenticated: false });
+    const status = result.unreachable ? 503 : 401;
+    return NextResponse.json({ error: result.message, code: result.code }, { status });
   }
-
-  return NextResponse.json({
-    username,
-    session_id: sessionId,
-    authenticated: true,
-  });
+  const user = (result.data.data ?? result.data) as Record<string, unknown>;
+  return NextResponse.json({ ...user, authenticated: user.aal !== "pending" });
 }

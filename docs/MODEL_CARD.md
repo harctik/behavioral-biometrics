@@ -1,6 +1,6 @@
 # ML Model Card — BehaviorGuard Ensemble
 
-> This card describes the intended design and has not been validated against the current code. Route handlers use `score_with_ensemble` (a weighted sum of 12 signals); `score_with_bayesian_fusion` is not called by any route. The main feature engine defines 193 features, not 200 or more. Several engine architectures below do not match what runs, the PyTorch models need `requirements-ml.txt`, and the inference-time figure has not been measured. See "Known limits" in the [README](../README.md).
+> This card describes an earlier, larger design and most of it is not wired up. What the web app uses today is a typing-rhythm check (hold time per key and pause per key pair, compared with the enrolled profile) decided on the server; see `app/services/typing_decision.py` and the [README](../README.md), which takes precedence over this card. Nothing below has been validated against the current code, and no accuracy or latency figure here has been measured.
 
 ## Overview
 

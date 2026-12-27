@@ -46,7 +46,7 @@ class PasswordChangeSchema(BaseModel):
             raise ValueError("Password must contain an uppercase letter")
         if not re.search(r"\d", v):
             raise ValueError("Password must contain a digit")
-        if not re.search(r"[@$!%*?&]", v):
+        if not re.search(r"[^A-Za-z0-9]", v):
             raise ValueError("Password must contain a special character")
         return v
 
@@ -88,17 +88,15 @@ class UserProfile(Resource):
 
             cursor.execute(query, tuple(params))
 
-            if hasattr(conn, "commit"):
-                conn.commit()
-
-            # Log audit
-            db.log_audit_evidence(
-                action="profile_updated",
-                status="ok",
-                user_id=uid,
-                metadata={"updated_fields": [u.split(" = ")[0] for u in updates]},
-                retention_tag="security",
-            )
+        # The update is committed when the connection block ends; the audit
+        # entry uses its own connection, so it must be written after that.
+        db.log_audit_evidence(
+            action="profile_updated",
+            status="ok",
+            user_id=uid,
+            metadata={"updated_fields": [u.split(" = ")[0] for u in updates]},
+            retention_tag="security",
+        )
 
         return {"success": True, "message": "Profile updated successfully"}, 200
 
@@ -144,16 +142,12 @@ class UserPassword(Resource):
                 "UPDATE users SET password_hash = ? WHERE user_id = ?", (new_hash, uid)
             )
 
-            if hasattr(conn, "commit"):
-                conn.commit()
-
-            # Log audit
-            db.log_audit_evidence(
-                action="password_changed",
-                status="ok",
-                user_id=uid,
-                retention_tag="security",
-            )
+        db.log_audit_evidence(
+            action="password_changed",
+            status="ok",
+            user_id=uid,
+            retention_tag="security",
+        )
 
         return {"success": True, "message": "Password changed successfully"}, 200
 

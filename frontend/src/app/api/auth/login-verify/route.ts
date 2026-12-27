@@ -1,129 +1,112 @@
-import { NextResponse } from 'next/server';
-import { getBackendUrl } from '@/lib/backend-url';
+import { NextResponse } from "next/server";
+import { backendFetch } from "@/lib/backend-fetch";
+
+export const maxDuration = 60;
+
+interface VerifyBody {
+  data: {
+    access_token: string;
+    session_id: string;
+    mfa_required?: boolean;
+    decision?: string;
+    verification?: unknown;
+    device_new?: boolean;
+    username?: string;
+  };
+}
+
+const secure = process.env.NODE_ENV === "production";
+const TOKEN_SECONDS = 15 * 60;
 
 export async function POST(request: Request) {
+  let body: Record<string, unknown>;
   try {
-    const body = await request.json();
-    const { challenge_token, typed_text, behavioral_data, keystroke_profile } = body;
-
-    const backendUrl = getBackendUrl();
-
-    // Phase 2: Send behavioral data for verification
-    const res = await fetch(`${backendUrl}/api/v1/auth/login/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Device-Id': request.headers.get('cookie')?.match(/device_id=([^;]+)/)?.[1] || '',
-      },
-      body: JSON.stringify({
-        challenge_token,
-        typed_text,
-        behavioral_data,
-        keystroke_profile,
-      }),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      const errorField = data.error || data.msg;
-      const errorMsg = typeof errorField === 'object' && errorField !== null
-        ? errorField.message || JSON.stringify(errorField)
-        : errorField || 'Verification failed';
-      const errorCode = typeof errorField === 'object' ? errorField.code : undefined;
-      // Never forward 403 (behavioral block) — blocking is handled client-side by accuracy check
-      const safeStatus = res.status === 403 ? 401 : res.status;
-      return NextResponse.json({ error: errorMsg, code: errorCode }, { status: safeStatus });
-    }
-
-    const {
-      access_token,
-      session_id,
-      mfa_required,
-      decision,
-      match_score,
-      device_new,
-      enrollment,
-    } = data.data;
-
-    const response = NextResponse.json(
-      {
-        success: true,
-        session_id,
-        mfa_required,
-        decision,
-        match_score,
-        device_new,
-        enrollment,
-      },
-      { status: 200 }
-    );
-
-    // Set secure HTTP-only cookies — maxAge matches JWT TTL
-    const jwtMaxAge = 15 * 60; // 15 minutes
-
-    response.cookies.set({
-      name: 'access_token_cookie',
-      value: access_token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: jwtMaxAge,
-    });
-
-    response.cookies.set({
-      name: 'session_id',
-      value: session_id,
-      httpOnly: false,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 3600,
-    });
-
-    if (mfa_required) {
-      response.cookies.set({
-        name: 'pending_mfa',
-        value: 'true',
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 5 * 60,
-      });
-    }
-
-    response.cookies.set({
-      name: 'username',
-      value: data.data?.username || '',
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 8 * 3600,
-    });
-
-    // Proxy CSRF token from Flask
-    const setCookieHeader = res.headers.get('set-cookie');
-    if (setCookieHeader) {
-      const csrfMatch = setCookieHeader.match(/csrf_access_token=([^;]+)/);
-      if (csrfMatch) {
-        response.cookies.set({
-          name: 'csrf_access_token',
-          value: csrfMatch[1],
-          httpOnly: false,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          path: '/',
-          maxAge: jwtMaxAge,
-        });
-      }
-    }
-
-    return response;
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Internal server error';
-    return NextResponse.json({ error: errorMsg }, { status: 500 });
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "The request was not valid." }, { status: 400 });
   }
+  const { challenge_token, typed_text, behavioral_data, keystroke_profile } = body;
+  const deviceId = request.headers.get("cookie")?.match(/device_id=([^;]+)/)?.[1] || "";
+
+  const result = await backendFetch<VerifyBody>(
+    "/api/v1/auth/login/verify",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId, "User-Agent": request.headers.get("user-agent") ?? "" },
+      body: JSON.stringify({ challenge_token, typed_text, behavioral_data, keystroke_profile }),
+    },
+    "Verification failed."
+  );
+
+  if (!result.ok) {
+    // Keep the real status so the page can tell "blocked" from "expired" from "typo".
+    return NextResponse.json(
+      { error: result.message, code: result.code, verification: result.details },
+      { status: result.status }
+    );
+  }
+
+  const { access_token, session_id, mfa_required, decision, verification, device_new, username } =
+    result.data.data;
+
+  const response = NextResponse.json({
+    success: true,
+    mfa_required: Boolean(mfa_required),
+    decision,
+    verification,
+    device_new,
+  });
+
+  response.cookies.set({
+    name: "access_token_cookie",
+    value: access_token,
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: TOKEN_SECONDS,
+  });
+  response.cookies.set({
+    name: "session_id",
+    value: session_id,
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 8 * 3600,
+  });
+  response.cookies.set({
+    name: "username",
+    value: username || "",
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 8 * 3600,
+  });
+  if (mfa_required) {
+    response.cookies.set({
+      name: "pending_mfa",
+      value: "true",
+      httpOnly: true,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 5 * 60,
+    });
+  }
+
+  const csrf = result.headers.get("set-cookie")?.match(/csrf_access_token=([^;]+)/)?.[1];
+  if (csrf) {
+    response.cookies.set({
+      name: "csrf_access_token",
+      value: csrf,
+      httpOnly: false,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: TOKEN_SECONDS,
+    });
+  }
+  return response;
 }

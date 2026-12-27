@@ -7,15 +7,13 @@ export function Footer() {
       <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <Wordmark />
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
-            <Link href="/privacy" className="type-link hover:text-fg">Privacy</Link>
-            <Link href="/compliance" className="type-link hover:text-fg">Compliance</Link>
-            <Link href="/architecture" className="type-link hover:text-fg">Architecture</Link>
-            <Link href="/explainability" className="type-link hover:text-fg">Explainability</Link>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 text-sm text-muted">
+            <Link href="/demo" className="type-link hover:text-fg inline-flex items-center min-h-11">Live demo</Link>
+            <Link href="/privacy" className="type-link hover:text-fg inline-flex items-center min-h-11">Privacy</Link>
           </nav>
         </div>
-        <p className="mt-8 text-xs text-slate-500">
-          &copy; {new Date().getFullYear()} AetherAuth. A demonstration project, not a real bank.
+        <p className="mt-8 text-sm text-muted">
+          &copy; {new Date().getFullYear()} AetherAuth. A demonstration project.
         </p>
       </div>
     </footer>

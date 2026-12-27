@@ -168,86 +168,35 @@ class AdminLiveSessions(Resource):
     @jwt_required()
     @limiter.limit("30 per minute")
     def get(self):
+        """The 20 most recently active sessions, as the database holds them."""
         if not require_role("admin", "analyst"):
             return {"error": "Forbidden"}, 403
 
         db = get_db()
         with db.get_connection() as conn:
-            cursor = conn.cursor()
-
-            cursor.execute(
+            rows = conn.execute(
                 """
-                SELECT s.session_id, s.user_id, s.ip_address, s.user_agent, s.assurance_level, s.last_activity, u.username
+                SELECT s.session_id, s.user_id, s.ip_address, s.user_agent,
+                       s.assurance_level, s.last_activity, u.username, u.role
                 FROM sessions s
                 JOIN users u ON s.user_id = u.user_id
                 ORDER BY s.last_activity DESC
                 LIMIT 20
                 """
-            )
-            rows = cursor.fetchall()
+            ).fetchall()
 
-        sessions = []
-        for r in rows:
-            # Try to compute real risk from the user's most recent behavioral assessment
-            user_risk = 0.15
-            user_keystroke = 0.0
-            user_pointer = 0.0
-            try:
-                with db.get_connection() as conn2:
-                    latest = conn2.execute(
-                        """SELECT metadata
-                           FROM audit_evidence
-                           WHERE user_id = ? AND action IN ('behavioral_assessment', 'session_metrics')
-                           ORDER BY created_at DESC LIMIT 1""",
-                        (r["user_id"],),
-                    ).fetchone()
-                    if latest:
-                        import json as _json
-
-                        meta = latest["metadata"]
-                        if isinstance(meta, str):
-                            try:
-                                meta = _json.loads(meta)
-                            except (ValueError, TypeError):
-                                meta = {}
-                        if meta:
-                            auth = float(meta.get("authenticity_score", 0) or 0)
-                            user_risk = round(max(0, 1 - auth), 2)
-                            user_keystroke = round(
-                                float(meta.get("keystroke_score", 0.5) or 0.5), 2
-                            )
-                            user_pointer = round(
-                                float(meta.get("pointer_score", 0.5) or 0.5), 2
-                            )
-            except Exception:
-                pass
-
-            # Fallback status mapping from assurance level
-            al = r["assurance_level"] or "unknown"
-            if al == "blocked":
-                status = "Blocked"
-                user_risk = 0.95
-            elif al in ("mfa", "pwd"):
-                status = "Verified"
-            else:
-                status = "Step-Up MFA"
-
-            sessions.append(
-                {
-                    "id": f"usr_{r['user_id']}",
-                    "username": r["username"],
-                    "ip": r["ip_address"],
-                    "device": r["user_agent"][:30] if r["user_agent"] else "Unknown",
-                    "risk": user_risk,
-                    "keystroke": user_keystroke,
-                    "pointer": user_pointer,
-                    "status": status,
-                    "time": str(r["last_activity"]).split(".")[0].split(" ")[-1]
-                    if r["last_activity"]
-                    else "",
-                }
-            )
-
+        sessions = [
+            {
+                "user_id": r["user_id"],
+                "username": r["username"],
+                "role": r["role"],
+                "ip": r["ip_address"],
+                "device": (r["user_agent"] or "Unknown")[:60],
+                "level": r["assurance_level"] or "unknown",
+                "last_activity": serialize_dates(r["last_activity"]),
+            }
+            for r in rows
+        ]
         return {"sessions": sessions}, 200
 
 
@@ -256,66 +205,46 @@ class AdminDashboardStats(Resource):
     @jwt_required()
     @limiter.limit("30 per minute")
     def get(self):
+        """Counts taken straight from the sessions, users and sign-in records."""
         if not require_role("admin", "analyst"):
             return {"error": "Forbidden"}, 403
 
-        db = get_db()
         from datetime import datetime as _dt
         from datetime import timedelta, timezone
 
-        _now = _dt.now(timezone.utc)
-        cutoff_1d = (_now - timedelta(days=1)).isoformat()
+        db = get_db()
+        now = _dt.now(timezone.utc)
+        stamp = "%Y-%m-%d %H:%M:%S"
+        recent = (now - timedelta(minutes=15)).strftime(stamp)
+        day_ago = (now - timedelta(days=1)).strftime(stamp)
 
         with db.get_connection() as conn:
-            cursor = conn.cursor()
-
-            # Active Sessions (last 15 mins)
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM sessions WHERE is_active AND last_activity > ?",
-                # last_activity is stored as "YYYY-MM-DD HH:MM:SS" in UTC
-                ((_now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S"),),
-            )
-            active_sessions = cursor.fetchone()["count"]
-
-            # Anomalies (last 24h)
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM auth_events WHERE event_type = 'anomaly' AND timestamp > ?",
-                (cutoff_1d,),
-            )
-            anomalies = cursor.fetchone()["count"]
-
-            # Duress Alerts (last 24h)
-            cursor.execute(
-                "SELECT COUNT(*) as count FROM auth_events WHERE event_type = 'duress' AND timestamp > ?",
-                (cutoff_1d,),
-            )
-            duress_alerts = cursor.fetchone()["count"]
-
-        # Compute real ML model availability + latency probe
-        import time as _time
-
-        model_count = 0
-        total_models = 8
-        latency_ms = 0.0
-        try:
-            t0 = _time.perf_counter()
-            from app.models.ml_models import EnsembleBehavioralClassifier
-
-            model_count = total_models  # If import succeeds, models are available
-            latency_ms = round((_time.perf_counter() - t0) * 1000, 1)
-        except ImportError:
-            model_count = 0
-        except Exception:
-            model_count = total_models  # Module exists but may have issues
-            latency_ms = 0.0
+            active = conn.execute(
+                "SELECT COUNT(*) AS n FROM sessions WHERE is_active AND last_activity > ?",
+                (recent,),
+            ).fetchone()["n"]
+            accounts = conn.execute(
+                "SELECT COUNT(*) AS n FROM users WHERE is_active"
+            ).fetchone()["n"]
+            outcomes = {
+                row["action"]: row["n"]
+                for row in conn.execute(
+                    """
+                    SELECT action, COUNT(*) AS n FROM audit_evidence
+                    WHERE created_at > ?
+                      AND action IN ('login_success', 'step_up_required', 'login_blocked')
+                    GROUP BY action
+                    """,
+                    (day_ago,),
+                ).fetchall()
+            }
 
         return {
             "metrics": {
-                "system_trust_score": round(98.5 - min(anomalies * 0.5, 20), 1),
-                "active_protected_sessions": active_sessions,
-                "anomalies_prevented_24h": anomalies,
-                "duress_alerts": duress_alerts,
-                "active_ml_models": f"{model_count}/{total_models}",
-                "inference_latency_ms": latency_ms,
+                "active_sessions": active,
+                "accounts": accounts,
+                "signed_in_24h": outcomes.get("login_success", 0),
+                "asked_for_code_24h": outcomes.get("step_up_required", 0),
+                "declined_24h": outcomes.get("login_blocked", 0),
             }
         }, 200

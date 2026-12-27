@@ -440,6 +440,18 @@ class DatabaseManager:
             """
             )
 
+            # ── Typing profiles used by the sign-in rhythm check ──────────
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS typing_profiles (
+                    user_id INTEGER PRIMARY KEY,
+                    profile_data TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_id) REFERENCES users (user_id)
+                )
+            """
+            )
+
             # ── Enrollment history (session-by-session progression) ──────────
             cursor.execute(
                 f"""
@@ -1147,6 +1159,8 @@ class DatabaseManager:
             # Delete behavioral data (features + raw)
             cursor.execute("DELETE FROM behavioral_data WHERE user_id = ?", (user_id,))
             deleted_behavioral = cursor.rowcount
+            cursor.execute("DELETE FROM typing_profiles WHERE user_id = ?", (user_id,))
+            cursor.execute("DELETE FROM digraph_profiles WHERE user_id = ?", (user_id,))
 
             # Anonymize audit evidence (retain for RBI but strip PII)
             cursor.execute(
@@ -1596,6 +1610,7 @@ class DatabaseManager:
                 "UPDATE behavioral_data SET raw_data = NULL WHERE user_id = ?",
                 (user_id,),
             )
+            conn.execute("DELETE FROM typing_profiles WHERE user_id = ?", (user_id,))
             conn.commit()
 
     def update_calibration_status(self, user_id: int, is_complete: bool):
@@ -2151,6 +2166,66 @@ class DatabaseManager:
                 return json.loads(row["profile_data"])
             except (json.JSONDecodeError, TypeError):
                 return None
+
+    def save_typing_profile(self, user_id: int, profile: Dict[str, Any]) -> None:
+        """Insert or replace the typing profile for a user."""
+        with self.get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO typing_profiles (user_id, profile_data, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    profile_data = excluded.profile_data,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (user_id, json.dumps(profile)),
+            )
+            conn.commit()
+
+    def load_typing_profile(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """Return the stored typing profile, or None."""
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT profile_data FROM typing_profiles WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["profile_data"])
+        except (json.JSONDecodeError, TypeError):
+            return None
+
+    def get_sign_in_checks(self, user_id: int, limit: int = 10) -> List[Dict]:
+        """Recent rhythm-check decisions for one account, newest first."""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT action, metadata, created_at FROM audit_evidence
+                WHERE user_id = ?
+                  AND action IN ('login_success', 'step_up_required',
+                                 'login_blocked', 'rhythm_recheck')
+                ORDER BY evidence_id DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            ).fetchall()
+        checks = []
+        for row in rows:
+            try:
+                metadata = json.loads(row["metadata"] or "{}")
+            except (json.JSONDecodeError, TypeError):
+                metadata = {}
+            checks.append(
+                {
+                    "action": row["action"],
+                    "created_at": str(row["created_at"]),
+                    "decision": metadata.get("decision"),
+                    "score": metadata.get("score"),
+                    "reason": metadata.get("reason"),
+                }
+            )
+        return checks
 
     def save_enrollment_event(
         self,

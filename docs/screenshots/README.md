@@ -1,12 +1,12 @@
 # Screenshots
 
-The images used by the project README, captured at 1280x800 from a local development run with a throwaway database.
+The images used by the project README, captured at 1440 px wide from a local run with a throwaway database and a generated test account.
 
 | File | Screen |
 |------|--------|
-| `login.png` | Sign-in, first step |
-| `challenge.png` | Typing step after the password |
-| `dashboard.png` | Account overview |
-| `transfers.png` | Transfers page, showing placeholder beneficiaries and history |
+| `landing.png` | Home page |
+| `demo.png` | Live demo after the phrase was typed again |
+| `sign-in.png` | Typing step after the password |
+| `your-rhythm.png` | Signed-in page showing the stored rhythm and recent checks |
 
-The captures use the local test account. Its name was replaced with "Test user" in the page before capturing, and the Next.js development indicator was hidden.
+The typing in these captures was produced by a script at a steady pace, which is why the match score reads 1.00. A person typing the phrase twice gets a lower score.

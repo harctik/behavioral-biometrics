@@ -280,7 +280,7 @@ class TestCSRFTokenEndpoint:
         resp = full_login(
             client,
             json={"username": "noone", "password": "nopass"},
-            headers={"X-CSRF-Token": token},
+            headers={"X-App-CSRF": token},
         )
         # Should get 401 (invalid creds), NOT 403 (CSRF error)
         assert resp.status_code == 401

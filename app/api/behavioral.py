@@ -65,6 +65,19 @@ calibration_model = behavioral_ns.model(
 )
 
 
+def _queue_training(uid, **kwargs):
+    """Queue training where a worker is deployed. Returns the task, or None."""
+    from app.tasks import celery_enabled, train_user_models_async
+
+    if not celery_enabled():
+        return None
+    try:
+        return train_user_models_async.delay(uid, **kwargs)
+    except Exception:
+        logger.warning("Task queue unavailable; training in-process for user %d", uid)
+        return None
+
+
 @behavioral_ns.route("/data")
 class BehavioralData(Resource):
     @behavioral_ns.expect(behavioral_data_model)
@@ -435,11 +448,9 @@ class CalibrationComplete(Resource):
                     anomaly_score=None,
                 )
 
-            # ── Step 3: Dispatch async ML training ────────────────────────
-            try:
-                from app.tasks import train_user_models_async
-
-                task = train_user_models_async.delay(uid)
+            # ── Step 3: Queue ML training, or run it here ─────────────────
+            task = _queue_training(uid)
+            if task is not None:
                 training_dispatched = True
                 training_mode = "async_celery"
                 training_task_id = task.id
@@ -448,12 +459,7 @@ class CalibrationComplete(Resource):
                     uid,
                     task.id,
                 )
-            except Exception:
-                # Celery not available — fall back to synchronous training
-                logger.warning(
-                    "Celery unavailable; falling back to synchronous training for user %d",
-                    uid,
-                )
+            else:
                 try:
                     from app.training_orchestrator import TrainingOrchestrator
 
@@ -650,11 +656,8 @@ class TrainingTrigger(Resource):
         payload = request.get_json() or {}
         force_phase = payload.get("force_phase")  # Optional: bootstrap/building/mature
 
-        try:
-            from app.tasks import train_user_models_async
-
-            task = train_user_models_async.delay(uid, force_phase=force_phase)
-
+        task = _queue_training(uid, force_phase=force_phase)
+        if task is not None:
             db.log_audit_evidence(
                 action="training_triggered",
                 status="ok",
@@ -672,11 +675,7 @@ class TrainingTrigger(Resource):
                 "task_id": task.id,
                 "message": "ML training dispatched asynchronously. Check /training/status for results.",
             }, 200
-        except Exception:
-            # Celery unavailable — try synchronous fallback
-            logger.warning(
-                "Celery unavailable; attempting synchronous training for user %d", uid
-            )
+        else:
             try:
                 from app.training_orchestrator import TrainingOrchestrator
 

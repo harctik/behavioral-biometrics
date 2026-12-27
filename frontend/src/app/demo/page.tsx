@@ -1,340 +1,268 @@
 "use client";
 
-import { useIsClient } from "@/hooks/useBrowser";
-import { useState, useEffect, useCallback, useRef } from "react";
-import { motion } from "framer-motion";
-import { Keyboard, MousePointer2, Brain, ShieldAlert, ShieldCheck, Zap, Activity, AlertTriangle, Check, Copy, Timer } from "lucide-react";
-import { getCollector, type ExtendedBehavioralPayload } from "@/lib/behavioral-collector";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { Loader2 } from "lucide-react";
+import { Wordmark } from "@/components/Mark";
+import { Footer } from "@/components/Footer";
+import { ServerStatus, useServerReady } from "@/components/ServerStatus";
+import { PhraseInput, PhraseLine } from "@/components/typing/PhraseField";
+import { RhythmTape, type TapeKey } from "@/components/typing/RhythmTape";
+import { AttemptChart, ScoreFlap, type Attempt } from "@/components/typing/ScoreFlap";
+import { useTypingCapture, type TypingEvent } from "@/lib/typing-capture";
+import { cn } from "@/lib/utils";
 
-// ── Risk Engine (client-side, mirrors CognitiveEngine logic) ──────────────
-function computeRiskSignals(snap: ExtendedBehavioralPayload) {
-  const ks = snap.keystroke_events;
-  const ms = snap.mouse_events;
-  const cog = snap.cognitive_events;
+const PHRASE = "pack my box with five dozen liquor jugs";
+const SAMPLES_NEEDED = 3;
 
-  // Keystroke rhythm risk — low variance = bot
-  const holds = ks.map(k => k.hold_time).filter(h => h > 0 && h < 2000);
-  const holdMean = holds.length > 0 ? holds.reduce((a, b) => a + b, 0) / holds.length : 0;
-  const holdStd = holds.length > 1 ? Math.sqrt(holds.reduce((s, h) => s + (h - holdMean) ** 2, 0) / holds.length) : 0;
-  const keystrokeRisk = holds.length < 3 ? 0 : Math.max(0, 1 - holdStd / 40); // Low variance = high risk
-
-  // Mouse smoothness — jerky = bot or remote control
-  const velocities = ms.filter(m => m.velocity !== undefined).map(m => m.velocity!);
-  const velMean = velocities.length > 0 ? velocities.reduce((a, b) => a + b, 0) / velocities.length : 0;
-  const velStd = velocities.length > 1 ? Math.sqrt(velocities.reduce((s, v) => s + (v - velMean) ** 2, 0) / velocities.length) : 0;
-  const mouseRisk = velocities.length < 5 ? 0 : velStd > 3 ? 0.3 : velStd < 0.5 ? 0.9 : 0.1;
-
-  // Correction rate risk
-  const backspaces = ks.filter(k => k.is_backspace).length;
-  const correctionRate = ks.length > 0 ? backspaces / ks.length : 0;
-  const correctionRisk = correctionRate > 0.3 ? 0.7 : correctionRate > 0.15 ? 0.3 : 0.05;
-
-  // Copy-paste risk
-  const copyPasteCount = cog.filter(c => c.type === "copy_paste").length;
-  const copyPasteRisk = copyPasteCount > 0 ? 0.6 + Math.min(0.35, copyPasteCount * 0.1) : 0;
-
-  // Hesitation risk
-  const hesitations = cog.filter(c => c.type === "hesitation");
-  const hesitationRisk = hesitations.length > 0 ? 0.4 + Math.min(0.5, hesitations.length * 0.15) : 0;
-
-  // Composite
-  const composite = Math.min(1, (keystrokeRisk * 0.3 + mouseRisk * 0.2 + correctionRisk * 0.15 + copyPasteRisk * 0.2 + hesitationRisk * 0.15));
-
-  return {
-    keystrokeRisk: Math.round(keystrokeRisk * 100),
-    mouseRisk: Math.round(mouseRisk * 100),
-    correctionRisk: Math.round(correctionRisk * 100),
-    copyPasteRisk: Math.round(copyPasteRisk * 100),
-    hesitationRisk: Math.round(hesitationRisk * 100),
-    composite: Math.round(composite * 100),
-    holdMean: Math.round(holdMean),
-    holdStd: Math.round(holdStd * 10) / 10,
-    wpm: ks.length > 0 ? Math.round(ks.length / Math.max(1, (Date.now() - snap.window_start) / 60000)) : 0,
-    correctionRate: Math.round(correctionRate * 100),
-    copyPasteCount,
-    totalKeystrokes: ks.length,
-    totalMouse: ms.length,
-  };
+interface Verdict {
+  decision: "allow" | "step_up" | "block";
+  reason: string;
+  score: number | null;
+  allow_at: number;
+  block_below: number;
+  timing?: "holds_and_gaps" | "gaps_only";
+  track?: { key: string; hold: number | null; gap: number | null; enrolled_hold: number | null; enrolled_gap: number | null }[];
 }
 
-function RiskBar({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <div>
-      <div className="flex justify-between text-xs mb-1.5 font-mono">
-        <span className="text-slate-400">{label}</span>
-        <span className={value > 50 ? "text-red-400 font-bold" : value > 25 ? "text-amber-400" : "text-emerald-400"}>{value}%</span>
-      </div>
-      <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-        <motion.div
-          className={`h-full rounded-full ${color}`}
-          initial={{ width: 0 }}
-          animate={{ width: `${value}%` }}
-          transition={{ duration: 0.3 }}
-        />
-      </div>
-    </div>
-  );
-}
+const OUTCOME: Record<Verdict["decision"], { title: string; line: string }> = {
+  allow: { title: "Signed in", line: "Your rhythm is close enough to the enrolled one." },
+  step_up: { title: "Asked for a second step", line: "Not clearly you and not clearly someone else, so a real sign-in would ask for a code." },
+  block: { title: "Declined", line: "The rhythm is too far from the enrolled one." },
+};
 
 export default function DemoPage() {
-  const [text, setText] = useState("");
-  const [risks, setRisks] = useState(() => computeRiskSignals({ customer_session_id: "", session_id: "", page_context: "", window_start: Date.now(), window_end: Date.now(), sdk_timing: { sdk_load_time: 0, first_interaction_time: -1, time_to_first_keystroke: -1 }, device_fingerprint: null, keystroke_events: [], mouse_events: [], touch_events: [], scroll_events: [], navigation_events: [], motion_events: [], cognitive_events: [], sequence_hash: "", clock_skew: 0, extended_features: {} as ExtendedBehavioralPayload["extended_features"] }));
-  const [decision, setDecision] = useState<"normal" | "elevated" | "critical" | null>(null);
-  const [simLabel, setSimLabel] = useState<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Device values only exist in the browser, so show them after mount.
-  const mounted = useIsClient();
+  const server = useServerReady();
+  const typing = useTypingCapture();
+  const fieldRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const collector = getCollector();
-    collector.setContext("LANDING");
-    collector.reset();
-    collector.start();
-    return () => collector.stop();
-  }, []);
+  const [token, setToken] = useState<string | null>(null);
+  const [samples, setSamples] = useState<TypingEvent[][]>([]);
+  const [typed, setTyped] = useState("");
+  const [typedTexts, setTypedTexts] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [stamp, setStamp] = useState(0);
 
-  // Poll live risks
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      const collector = getCollector();
-      const snap = await collector.snapshot("demo_live");
-      const r = computeRiskSignals(snap);
-      setRisks(r);
-      // Determine decision
-      if (r.composite > 60) setDecision("critical");
-      else if (r.composite > 30) setDecision("elevated");
-      else if (r.totalKeystrokes > 3) setDecision("normal");
-    }, 400);
-    return () => clearInterval(interval);
-  }, []);
+  const enrolled = token !== null;
 
-  // ── Simulation handlers ────────────────────────────────────────────────
-  const simulateBot = useCallback(() => {
-    const collector = getCollector();
-    collector.reset();
-    setSimLabel("Bot Attack");
-    setText("");
-    // Inject perfectly uniform keystrokes (zero variance = bot signature)
-    const phrase = "transfer $10000 to account 9876543210";
-    let i = 0;
-    const interval = setInterval(async () => {
-      if (i >= phrase.length) { clearInterval(interval); return; }
-      setText(prev => prev + phrase[i]);
-      // Simulate via direct keystroke injection won't work — instead we'll programmatically type
-      const event = new KeyboardEvent("keydown", { key: phrase[i], bubbles: true });
-      document.dispatchEvent(event);
-      setTimeout(() => {
-        const upEvent = new KeyboardEvent("keyup", { key: phrase[i], bubbles: true });
-        document.dispatchEvent(upEvent);
-        i++;
-      }, 50); // Perfectly uniform 50ms hold time — bot signature
-    }, 80); // Perfectly uniform 80ms flight time
-  }, []);
+  async function call(path: string, body: unknown) {
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    return { res, json };
+  }
 
-  const simulateNormal = useCallback(() => {
-    const collector = getCollector();
-    collector.reset();
-    setSimLabel("Normal User");
-    setText("");
-    setDecision(null);
-  }, []);
+  async function submit() {
+    if (busy) return;
+    const text = typed;
+    const events = typing.capture.events.map((e) => ({ ...e }));
+    setError("");
 
-  const simulateFraud = useCallback(() => {
-    const collector = getCollector();
-    collector.reset();
-    setSimLabel("APP Fraud (Coerced)");
-    setText("");
-    // Simulate: long hesitation then paste
-    setTimeout(async () => {
-      // Inject a hesitation cognitive event
-      const snap = await collector.snapshot("fraud_sim");
-      // Simulate paste via clipboard event
-      const pasteEvent = new Event("paste", { bubbles: true });
-      document.dispatchEvent(pasteEvent);
-      setText("Pasted: IBAN GB29 NWBK 6016 1331 9268 19");
-    }, 3000); // 3 second hesitation before paste
-  }, []);
+    if (!enrolled) {
+      if (text.trim().toLowerCase() !== PHRASE) {
+        setError("That does not match the phrase. Type it again.");
+        setTyped("");
+        typing.reset();
+        return;
+      }
+      const nextSamples = [...samples, events];
+      const nextTexts = [...typedTexts, text];
+      setSamples(nextSamples);
+      setTypedTexts(nextTexts);
+      setTyped("");
+      typing.reset();
+      if (nextSamples.length < SAMPLES_NEEDED) {
+        fieldRef.current?.querySelector("input")?.focus();
+        return;
+      }
+      setBusy(true);
+      try {
+        const { res, json } = await call("/api/demo/enrol", { phrase: PHRASE, samples: nextSamples, typed_texts: nextTexts });
+        if (!res.ok) {
+          setError(json.error || "Enrolment failed. Try again.");
+          setSamples([]);
+          setTypedTexts([]);
+          return;
+        }
+        setToken(json.data.token);
+        window.setTimeout(() => fieldRef.current?.querySelector("input")?.focus(), 50);
+      } catch {
+        setError("The server could not be reached. Check your connection and try again.");
+        setSamples([]);
+        setTypedTexts([]);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
 
-  const compositeColor = risks.composite > 60 ? "bg-red-500" : risks.composite > 30 ? "bg-amber-500" : "bg-emerald-500";
+    setBusy(true);
+    try {
+      const { res, json } = await call("/api/demo/check", { token, events, typed_text: text });
+      if (res.status === 401) {
+        restart("The demo profile expired. Enrol again.");
+        return;
+      }
+      if (!res.ok) {
+        setError(
+          json.code === "TEXT_MISMATCH" ? "That was not the enrolled phrase, so it was not scored. Type it again." : json.error || "The attempt could not be checked."
+        );
+        setTyped("");
+        typing.reset();
+        return;
+      }
+      const v: Verdict = json.data.verdict;
+      setVerdict(v);
+      setStamp((n) => n + 1);
+      setAttempts((prev) => [...prev, { n: prev.length + 1, score: v.score, decision: v.decision }]);
+      setTyped("");
+      typing.reset();
+      fieldRef.current?.querySelector("input")?.focus();
+    } catch {
+      setError("The server could not be reached. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function restart(message = "") {
+    setToken(null);
+    setSamples([]);
+    setTypedTexts([]);
+    setAttempts([]);
+    setVerdict(null);
+    setTyped("");
+    setError(message);
+    typing.reset();
+  }
+
+  const track = verdict?.track ?? [];
+  const enrolledTape: TapeKey[] = track.map((t) => ({ key: t.key, hold: t.enrolled_hold, gap: t.enrolled_gap }));
+  const attemptTape: TapeKey[] = track.map((t) => ({ key: t.key, hold: t.hold, gap: t.gap }));
+  const ready = typed.length >= PHRASE.length - 4 && !busy;
 
   return (
-    <div className="min-h-screen p-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="keyed mb-10">
-        <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center">
-            <Activity className="w-5 h-5 text-blue-400" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-white">BBA Live Demo</h1>
+    <div className="min-h-screen flex flex-col">
+      <header className="border-b border-border">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+          <Link href="/" aria-label="AetherAuth home">
+            <Wordmark />
+          </Link>
+          <nav aria-label="Main" className="flex items-center gap-3 sm:gap-5 text-sm">
+            <Link href="/login" className="type-link text-slate-300 hover:text-fg h-11 inline-flex items-center">
+              Sign in
+            </Link>
+            <Link href="/signup" className="keycap font-semibold bg-fg text-black hover:bg-white px-3 sm:px-4 h-11 inline-flex items-center rounded-md">
+              Create account
+            </Link>
+          </nav>
         </div>
-        <p className="text-slate-400 text-sm max-w-2xl">
-          Interactive demonstration of Behavioral Biometric Authentication. Type in the text box to see live signal capture, 
-          risk scoring, and decision engine output. Use the simulators to see how the system responds to different attack patterns.
-        </p>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* ── Section A: Signal Capture ──────────────────────────────── */}
-        <div className="keyed lg:col-span-2 space-y-6">
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-4">
-              <Keyboard className="w-5 h-5 text-blue-400" />
-              <h2 className="text-lg font-bold text-white">Signal capture</h2>
-              <span className="ml-auto text-[10px] font-mono text-slate-500 bg-slate-800 px-2 py-0.5 rounded">CONTEXT: DEMO</span>
-            </div>
-            <p className="text-xs text-slate-500 mb-4">Type the phrase below (or anything you like) to see live behavioral signal capture, risk scoring, and decision output.</p>
-            
-            {/* Reference text for typing */}
-            <div className="bg-black/40 border border-slate-700 rounded-xl p-4 mb-3 flex gap-3 items-start">
-              <span className="text-amber-500 text-lg font-serif">&ldquo;</span>
-              <div>
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Try typing this</p>
-                <p className="text-sm text-slate-300 font-medium leading-relaxed">The quick brown fox jumps over the lazy dog. Security is not a product, but a continuous process.</p>
-              </div>
-            </div>
-            
-            <textarea
-              ref={textareaRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Start typing the phrase above to see live behavioral analysis..."
-              rows={4}
-              className="w-full bg-black/40 border border-slate-700 rounded-xl p-4 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10 transition-all resize-none font-mono placeholder:text-slate-600"
-            />
+      <div className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-12 lg:py-16 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-12 lg:gap-16 keyed">
+        <section aria-labelledby="demo-title">
+          <h1 id="demo-title" className="page-title text-4xl sm:text-5xl font-semibold tracking-tight">
+            {enrolled ? "Now try to get in" : "Teach it your rhythm"}
+          </h1>
+          <p className="mt-4 text-muted leading-relaxed max-w-md">
+            {enrolled
+              ? "Type the same phrase again. The server scores the timing against the three samples you gave it. Then hand the keyboard to someone else and compare."
+              : "Type the phrase below three times. No account is made and nothing is stored: the profile lives in a signed token in this tab for two hours."}
+          </p>
 
-            {/* Live stats grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-4">
-              {[
-                { label: "Keystrokes", value: risks.totalKeystrokes, color: "text-blue-400" },
-                { label: "Hold Mean", value: `${risks.holdMean}ms`, color: "text-violet-400" },
-                { label: "Hold σ", value: `${risks.holdStd}ms`, color: "text-violet-400" },
-                { label: "WPM", value: risks.wpm, color: "text-cyan-400" },
-                { label: "Corrections", value: `${risks.correctionRate}%`, color: "text-amber-400" },
-                { label: "Copy/Paste", value: risks.copyPasteCount, color: risks.copyPasteCount > 0 ? "text-red-400" : "text-emerald-400" },
-              ].map((s, i) => (
-                <div key={i} className="bg-black/30 rounded-lg p-3 border border-slate-800">
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">{s.label}</div>
-                  <div className={`text-lg font-mono font-bold tabular-nums ${s.color}`}>{s.value}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Status bar */}
-            <div className="mt-4 flex items-center gap-2 text-[10px] text-slate-500 font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Behavioral profiling active — {risks.totalKeystrokes} keystrokes · {risks.totalMouse} pointer events captured
-            </div>
-          </div>
-
-          {/* ── Section C: Decision Simulator ───────────────────────── */}
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-4">
-              <Zap className="w-5 h-5 text-amber-400" />
-              <h2 className="text-lg font-bold text-white">Decision simulator</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-5">Click a simulation to inject synthetic behavioral patterns and watch the risk engine respond.</p>
-            
-            <div className="grid grid-cols-3 gap-3 mb-6">
-              <button onClick={simulateNormal} className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors text-left">
-                <ShieldCheck className="w-5 h-5 text-emerald-400 mb-2" />
-                <div className="text-sm font-bold text-white">Normal Login</div>
-                <div className="text-[10px] text-slate-500 mt-1">Reset & type naturally</div>
-              </button>
-              <button onClick={simulateBot} className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-colors text-left">
-                <ShieldAlert className="w-5 h-5 text-red-400 mb-2" />
-                <div className="text-sm font-bold text-white">Bot Attack</div>
-                <div className="text-[10px] text-slate-500 mt-1">Uniform hold time, zero variance</div>
-              </button>
-              <button onClick={simulateFraud} className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-colors text-left">
-                <AlertTriangle className="w-5 h-5 text-amber-400 mb-2" />
-                <div className="text-sm font-bold text-white">APP Fraud</div>
-                <div className="text-[10px] text-slate-500 mt-1">Hesitation + paste on account</div>
-              </button>
-            </div>
-
-            {/* Decision output */}
-            {decision && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`p-4 rounded-xl border flex items-center gap-4 ${
-                  decision === "critical" ? "bg-red-500/10 border-red-500/20" :
-                  decision === "elevated" ? "bg-amber-500/10 border-amber-500/20" :
-                  "bg-emerald-500/10 border-emerald-500/20"
-                }`}
-              >
-                {decision === "critical" ? <ShieldAlert className="w-8 h-8 text-red-400" /> :
-                 decision === "elevated" ? <AlertTriangle className="w-8 h-8 text-amber-400" /> :
-                 <ShieldCheck className="w-8 h-8 text-emerald-400" />}
-                <div>
-                  <div className={`text-sm font-bold ${
-                    decision === "critical" ? "text-red-400" : decision === "elevated" ? "text-amber-400" : "text-emerald-400"
-                  }`}>
-                    {decision === "critical" ? "BLOCKED — Step-Up MFA Required" :
-                     decision === "elevated" ? "ELEVATED RISK — Monitoring" :
-                     "APPROVED — Behavioral Profile Matched"}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5 font-mono">
-                    Composite risk: {risks.composite}% · {simLabel || "Live analysis"}
-                  </div>
-                </div>
-              </motion.div>
+          <div className="mt-8">
+            <ServerStatus {...server} />
+            {!enrolled && (
+              <ol className="flex gap-2 mb-4" aria-label="Progress">
+                {Array.from({ length: SAMPLES_NEEDED }, (_, i) => (
+                  <li key={i} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-300", i < samples.length ? "bg-press" : "bg-slate-800")}>
+                    <span className="sr-only">
+                      Sample {i + 1} {i < samples.length ? "done" : "not yet typed"}
+                    </span>
+                  </li>
+                ))}
+              </ol>
             )}
-          </div>
-        </div>
-
-        {/* ── Section B: Risk Engine Output ──────────────────────────── */}
-        <div className="keyed space-y-6">
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
-            <div className="flex items-center gap-2 mb-5">
-              <Brain className="w-5 h-5 text-violet-400" />
-              <h2 className="text-sm font-bold text-white uppercase tracking-wider">Risk Engine Output</h2>
-            </div>
-
-            <div className="space-y-4">
-              <RiskBar label="Keystroke Rhythm" value={risks.keystrokeRisk} color="bg-blue-600" />
-              <RiskBar label="Mouse Smoothness" value={risks.mouseRisk} color="bg-cyan-600" />
-              <RiskBar label="Correction Rate" value={risks.correctionRisk} color="bg-amber-600" />
-              <RiskBar label="Copy-Paste Risk" value={risks.copyPasteRisk} color="bg-red-600" />
-              <RiskBar label="Hesitation Risk" value={risks.hesitationRisk} color="bg-violet-600" />
-            </div>
-
-            {/* Composite Score */}
-            <div className="mt-6 pt-5 border-t border-slate-800">
-              <div className="flex justify-between items-baseline mb-2">
-                <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Composite Risk</span>
-                <span className={`text-3xl font-mono font-bold tabular-nums ${
-                  risks.composite > 60 ? "text-red-400" : risks.composite > 30 ? "text-amber-400" : "text-emerald-400"
-                }`}>{risks.composite}%</span>
+            <div className="space-y-6">
+              <PhraseLine phrase={PHRASE} typed={typed} />
+              <div ref={fieldRef}>
+                <PhraseInput value={typed} onChange={setTyped} capture={typing} disabled={busy || server.state === "failed"} onEnter={() => void submit()} />
               </div>
-              <div className="h-3 w-full bg-slate-800 rounded-full overflow-hidden">
-                <motion.div
-                  className={`h-full rounded-full ${compositeColor}`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${risks.composite}%` }}
-                  transition={{ duration: 0.3 }}
-                />
+              <RhythmTape keys={typing.strokes} label="What you are typing now" height={72} />
+              {typing.capture.events.length > 0 && !typing.capture.hasHold && (
+                <p className="text-sm text-muted">
+                  This keyboard does not report how long keys are held, so only the pauses between keys are measured.
+                </p>
+              )}
+              <div aria-live="polite">{error && <p className="text-sm text-accent-danger">{error}</p>}</div>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() => void submit()}
+                  disabled={!ready}
+                  className="keycap h-12 px-6 rounded-md bg-fg text-black font-semibold hover:bg-white disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                >
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {enrolled ? "Check my rhythm" : samples.length + 1 >= SAMPLES_NEEDED ? "Finish enrolling" : "Next sample"}
+                </button>
+                {enrolled && (
+                  <button
+                    type="button"
+                    onClick={() => restart()}
+                    className="h-12 px-6 rounded-md border border-slate-700 hover:border-fg font-semibold"
+                  >
+                    Enrol again
+                  </button>
+                )}
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Device Fingerprint Card */}
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Device Intelligence</h3>
-            <div className="space-y-2 text-[11px] font-mono text-slate-500">
-              <div className="flex justify-between"><span>Screen</span><span className="text-slate-300">{mounted ? `${screen.width}×${screen.height}` : '--'}</span></div>
-              <div className="flex justify-between"><span>Color Depth</span><span className="text-slate-300">{mounted ? screen.colorDepth : '--'}-bit</span></div>
-              <div className="flex justify-between"><span>CPU Cores</span><span className="text-slate-300">{mounted ? navigator.hardwareConcurrency : '--'}</span></div>
-              <div className="flex justify-between"><span>Touch Points</span><span className="text-slate-300">{mounted ? navigator.maxTouchPoints : '--'}</span></div>
-              <div className="flex justify-between"><span>Timezone</span><span className="text-slate-300">{mounted ? Intl.DateTimeFormat().resolvedOptions().timeZone : '--'}</span></div>
-              <div className="flex justify-between"><span>Language</span><span className="text-slate-300">{mounted ? navigator.language : '--'}</span></div>
-              <div className="flex justify-between"><span>Platform</span><span className="text-slate-300">{mounted ? (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform : '--'}</span></div>
-              <div className="flex justify-between"><span>Pixel Ratio</span><span className="text-slate-300">{mounted ? window.devicePixelRatio : '--'}x</span></div>
+        <section aria-labelledby="readout-title" className="lg:border-l lg:border-border lg:pl-16">
+          <h2 id="readout-title" className="text-sm font-medium text-muted">
+            What the server saw
+          </h2>
+          {!verdict ? (
+            <p className="mt-4 text-muted leading-relaxed max-w-md">
+              {enrolled
+                ? "Your first check will appear here: your enrolled rhythm on one tape, this attempt on the other, and the score between them."
+                : "After three samples the server keeps the average hold of each key and the average pause between each pair of keys. Checks show up here."}
+            </p>
+          ) : (
+            <div className="mt-4 space-y-8" aria-live="polite">
+              <div>
+                <div className="text-5xl sm:text-6xl flap-score">
+                  <ScoreFlap score={verdict.score} stamp={stamp} />
+                </div>
+                <p className={cn("mt-4 text-xl font-medium", verdict.decision === "block" && "text-accent-danger")}>
+                  {OUTCOME[verdict.decision].title}
+                </p>
+                <p className="mt-1 text-muted">{OUTCOME[verdict.decision].line}</p>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  Signs in at {verdict.allow_at.toFixed(2)} or above. Declined below {verdict.block_below.toFixed(2)}.
+                  {verdict.timing === "gaps_only" && " Scored on pauses only."}
+                </p>
+              </div>
+
+              {track.length > 0 && (
+                <div className="space-y-5">
+                  <RhythmTape keys={enrolledTape} label="Enrolled rhythm" reference height={80} />
+                  <RhythmTape keys={attemptTape} label="This attempt" height={80} />
+                </div>
+              )}
+
+              <div>
+                <h3 className="text-sm font-medium text-muted mb-2">Every attempt so far</h3>
+                <AttemptChart attempts={attempts} allowAt={verdict.allow_at} blockBelow={verdict.block_below} />
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </section>
       </div>
+      <Footer />
     </div>
   );
 }
