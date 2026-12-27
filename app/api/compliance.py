@@ -2,7 +2,6 @@
 import logging
 
 import bcrypt
-
 from flask import request
 from flask_jwt_extended import jwt_required
 from flask_restx import Namespace, Resource
@@ -110,7 +109,9 @@ class ComplianceAnonymize(Resource):
         if not password or not stored_hash:
             return {"error": "Enter your password to delete the account."}, 400
         try:
-            matches = bcrypt.checkpw(password.encode("utf-8"), stored_hash.encode("utf-8"))
+            matches = bcrypt.checkpw(
+                password.encode("utf-8"), stored_hash.encode("utf-8")
+            )
         except ValueError:
             matches = False
         if not matches:

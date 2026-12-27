@@ -323,7 +323,10 @@ class TestComplianceNamespace:
         assert missing.status_code == 400
         wrong = client.post(
             "/api/v1/compliance/anonymize",
-            json={"session_id": logged_in_user["session_id"], "password": "Wrong#Pass1"},
+            json={
+                "session_id": logged_in_user["session_id"],
+                "password": "Wrong#Pass1",
+            },
             headers=auth_headers,
         )
         assert wrong.status_code == 401

@@ -42,7 +42,11 @@ def test_enrol_ignores_samples_with_wrong_text(client):
         json={
             "phrase": PHRASE_TEXT,
             "samples": [events(start=1000.0 * (i + 1)) for i in range(3)],
-            "typed_texts": [PHRASE_TEXT, "something else entirely typed here", PHRASE_TEXT],
+            "typed_texts": [
+                PHRASE_TEXT,
+                "something else entirely typed here",
+                PHRASE_TEXT,
+            ],
         },
     )
     assert res.status_code == 400
@@ -53,7 +57,11 @@ def test_same_rhythm_is_allowed_and_other_rhythm_is_not(client):
 
     same = client.post(
         "/api/v1/demo/check",
-        json={"token": token, "events": events(start=9000.0), "typed_text": PHRASE_TEXT},
+        json={
+            "token": token,
+            "events": events(start=9000.0),
+            "typed_text": PHRASE_TEXT,
+        },
     )
     assert same.status_code == 200
     verdict = same.get_json()["data"]["verdict"]
@@ -75,14 +83,22 @@ def test_check_rejects_wrong_text_and_bad_tokens(client):
     token = _enrol(client).get_json()["data"]["token"]
     wrong = client.post(
         "/api/v1/demo/check",
-        json={"token": token, "events": events(), "typed_text": "completely different words"},
+        json={
+            "token": token,
+            "events": events(),
+            "typed_text": "completely different words",
+        },
     )
     assert wrong.status_code == 400
     assert wrong.get_json()["error"]["code"] == "TEXT_MISMATCH"
 
     forged = client.post(
         "/api/v1/demo/check",
-        json={"token": token[:-3] + "abc", "events": events(), "typed_text": PHRASE_TEXT},
+        json={
+            "token": token[:-3] + "abc",
+            "events": events(),
+            "typed_text": PHRASE_TEXT,
+        },
     )
     assert forged.status_code == 401
     missing = client.post("/api/v1/demo/check", json={})
@@ -90,7 +106,9 @@ def test_check_rejects_wrong_text_and_bad_tokens(client):
 
 
 def test_typing_summary_needs_sign_in_and_returns_profile(client, auth_headers):
-    assert client.application.test_client().get("/api/v1/auth/typing").status_code == 401
+    assert (
+        client.application.test_client().get("/api/v1/auth/typing").status_code == 401
+    )
     res = client.get("/api/v1/auth/typing", headers=auth_headers)
     assert res.status_code == 200
     data = res.get_json()["data"]

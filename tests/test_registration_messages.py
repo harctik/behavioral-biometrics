@@ -3,7 +3,11 @@ import pytest
 
 
 def _register(client, **fields):
-    body = {"username": "message_user", "email": "message_user@example.com", "password": "Valid1!pass"}
+    body = {
+        "username": "message_user",
+        "email": "message_user@example.com",
+        "password": "Valid1!pass",
+    }
     body.update(fields)
     return client.post("/api/v1/auth/register", json=body)
 
